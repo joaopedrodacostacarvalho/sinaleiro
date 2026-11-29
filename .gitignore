@@ -23,6 +23,7 @@ apps/api/test/*.map
 *.pem
 *.key
 *firebase-adminsdk*.json
+.secrets/
 
 # Logs
 logs/
