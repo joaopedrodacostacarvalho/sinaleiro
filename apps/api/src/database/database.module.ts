@@ -11,6 +11,16 @@ import { SeedService } from './seeds/seed.service.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const migrationExt = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
 
+function sanitizarDatabaseUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.delete('channel_binding');
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
@@ -35,13 +45,27 @@ const migrationExt = import.meta.url.endsWith('.ts') ? '.ts' : '.js';
           ? (process.env.E2E_DB_NAME || 'sinaleiro_test')
           : (process.env.DB_NAME || 'sinaleiro');
 
+        const databaseUrl = !isTest ? process.env.DATABASE_URL?.trim() : undefined;
+        const usarSsl =
+          !isTest &&
+          (process.env.DB_SSL === 'true' ||
+            Boolean(databaseUrl?.includes('sslmode=require')) ||
+            Boolean(process.env.DB_HOST?.includes('neon.tech')));
+
+        const conexaoBase = databaseUrl
+          ? { url: sanitizarDatabaseUrl(databaseUrl) }
+          : {
+            host: process.env.DB_HOST ?? 'postgres',
+            port: Number(process.env.DB_PORT ?? 5432),
+            username: process.env.DB_USER ?? 'postgres',
+            password: process.env.DB_PASSWORD ?? 'postgres',
+            database,
+          };
+
         return {
           type: 'postgres',
-          host: process.env.DB_HOST ?? 'postgres',
-          port: Number(process.env.DB_PORT ?? 5432),
-          username: process.env.DB_USER ?? 'postgres',
-          password: process.env.DB_PASSWORD ?? 'postgres',
-          database,
+          ...conexaoBase,
+          ssl: usarSsl ? { rejectUnauthorized: false } : false,
           autoLoadEntities: true,
           migrations: [join(__dirname, 'migrations', `*${migrationExt}`)],
           retryAttempts: isTest ? 0 : 10,
