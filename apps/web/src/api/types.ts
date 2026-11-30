@@ -23,10 +23,16 @@ export interface Estacao {
 }
 
 export interface EstacaoProxima {
-  estacao: Estacao;
+  estacao: {
+    id: number;
+    nome: string;
+    latitude: number;
+    longitude: number;
+    linha_id: number;
+  };
   distancia_metros: number;
-  na_estacao: boolean;
-  fora_de_alcance: boolean;
+  na_estacao?: boolean;
+  fora_de_alcance?: boolean;
 }
 
 export interface Reporte {

@@ -5,6 +5,7 @@ import type { PerfilPassageiro } from '../api/mapa';
 export interface AuthContextValue {
   user: User | null;
   perfil: PerfilPassageiro | null;
+  syncError: string | null;
   loading: boolean;
   signIn: () => Promise<void>;
   signInWithToken: (customToken: string) => Promise<void>;

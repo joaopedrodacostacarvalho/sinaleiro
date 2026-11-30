@@ -1,4 +1,4 @@
-import { auth } from "../auth/firebase";
+import { auth } from '../auth/firebase';
 
 const rawApiUrl = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/$/, '');
 
@@ -11,7 +11,7 @@ function normalizarBaseUrl(url: string): string {
   return 'http://localhost:3000/v1';
 }
 
-const API_BASE_URL = normalizarBaseUrl(rawApiUrl);
+export const API_BASE_URL = normalizarBaseUrl(rawApiUrl);
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export class ApiError extends Error {
@@ -42,7 +42,6 @@ export async function apiFetch<T>(
   const baseHeaders = new Headers(fetchOptions.headers);
 
   if (!baseHeaders.has('Content-Type') && !(fetchOptions.body instanceof FormData)) {
-
     baseHeaders.set('Content-Type', 'application/json');
   }
 
@@ -54,7 +53,7 @@ export async function apiFetch<T>(
     if (shouldAttachFirebaseToken && user) {
       const token = await user.getIdToken(forceRefresh);
       if (token) {
-        headers.set('Authorization', `Bearer ${token}`)
+        headers.set('Authorization', `Bearer ${token}`);
       }
     }
 
@@ -68,8 +67,7 @@ export async function apiFetch<T>(
       headers,
       signal,
     });
-
-  }
+  };
 
   const response = await (async (): Promise<Response> => {
     try {
@@ -94,7 +92,7 @@ export async function apiFetch<T>(
       const raw = body.message ?? body.error ?? text;
       message = Array.isArray(raw) ? raw.join(', ') : String(raw);
     } catch {
-      // Reponse wasn't JSON; keep text/statusText fallback
+      // Response wasn't JSON; keep text/statusText fallback
     }
     throw new ApiError(response.status, message);
   }
@@ -102,5 +100,11 @@ export async function apiFetch<T>(
   if (response.status === 204) return undefined as T;
 
   const text = await response.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  if (!text) return undefined as T;
+
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError(response.status, 'Resposta inválida do servidor.');
+  }
 }
