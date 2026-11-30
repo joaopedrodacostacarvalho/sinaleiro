@@ -28,6 +28,7 @@ import { UpdateReporteDto } from './dto/update-reporte.dto.js';
 import { Reporte } from './entities/reporte.entity.js';
 import { ConfirmacaoReporte } from './entities/confirmacao-reporte.entity/confirmacao-reporte.entity.js';
 import { Estacao } from '../estacoes/entities/estacao.entity.js';
+import { Linha } from '../linhas/entities/linha.entity.js';
 import { Trem } from '../trens/entities/trem.entity.js';
 import { Usuario } from '../usuarios/entities/usuario.entity.js';
 import { ReputacaoService } from '../reputacao/reputacao.service.js';
@@ -40,6 +41,7 @@ import {
   calcularExpiracao,
   isDuplicata,
 } from './reportes.regras.js';
+import { estacaoAtendeLinha } from './metrorec-topologia.js';
 
 const LIMITE_REPORTES_POR_HORA = 10;
 const COOLDOWN_REFUTACAO_MS = 15 * 60_000;
@@ -65,6 +67,9 @@ export class ReportesService {
     private readonly tremRepo?: Repository<Trem>,
     @Optional()
     private readonly eventEmitter?: EventEmitter2,
+    @Optional()
+    @InjectRepository(Linha)
+    private readonly linhaRepo?: Repository<Linha>,
   ) { }
 
   async create(dto: CreateReporteDto, autor: Usuario): Promise<Reporte> {
@@ -102,9 +107,17 @@ export class ReportesService {
         dto.linha_id != null &&
         estacaoAlvo.linha_id !== dto.linha_id
       ) {
-        throw new BadRequestException(
-          'A estação informada não pertence à linha selecionada para o trem',
-        );
+        const linhaAlvo = this.linhaRepo
+          ? await this.linhaRepo.findOne({ where: { id: dto.linha_id } })
+          : null;
+        const atende =
+          linhaAlvo != null && estacaoAtendeLinha(estacaoAlvo, linhaAlvo);
+
+        if (!atende) {
+          throw new BadRequestException(
+            'A estação informada não pertence à linha selecionada para o trem',
+          );
+        }
       }
     }
 

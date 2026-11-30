@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThan, Repository } from 'typeorm';
 import {
+  Sentido,
   StatusEstacao,
   StatusLinha,
   StatusTrem,
@@ -13,6 +14,7 @@ import { Estacao } from '../estacoes/entities/estacao.entity.js';
 import { Linha } from '../linhas/entities/linha.entity.js';
 import { Trem } from '../trens/entities/trem.entity.js';
 import { CacheService } from '../common/cache/cache.service.js';
+import { resolverSentidosEstacao } from './metrorec-topologia.js';
 
 export interface StatusEstacaoResultado {
   status: StatusEstacao;
@@ -194,7 +196,9 @@ export class StatusService {
     const agora = new Date();
     const [estacoes, linhas, trens, reportesAtivos] = await Promise.all([
       this.estacaoRepo.find(),
-      this.linhaRepo ? this.linhaRepo.find() : Promise.resolve([]),
+      this.linhaRepo
+        ? this.linhaRepo.find({ relations: { sentidos: true } })
+        : Promise.resolve([]),
       this.tremRepo ? this.tremRepo.find() : Promise.resolve([]),
       this.reporteRepo.find({
         where: {
@@ -241,8 +245,20 @@ export class StatusService {
       }
     }
 
+    const sentidosPorLinhaId = new Map<number, Sentido[]>();
+    for (const linha of linhas) {
+      const listaSentidos = Array.isArray(linha.sentidos)
+        ? linha.sentidos.map((s) => (typeof s === 'string' ? s : s.sentido))
+        : [];
+      sentidosPorLinhaId.set(linha.id, listaSentidos);
+    }
+
     const estacoesComStatus = estacoes.map((estacao) =>
       Object.assign({}, estacao, {
+        sentidos_disponiveis: resolverSentidosEstacao(
+          estacao.nome,
+          sentidosPorLinhaId.get(estacao.linha_id) ?? [],
+        ),
         status_efetivo: this.agregarStatusEstacao(
           porEstacao.get(estacao.id) ?? [],
         ),
@@ -250,9 +266,11 @@ export class StatusService {
     );
 
     const linhasComStatus = linhas.map((linha) => {
+      const sentidos = sentidosPorLinhaId.get(linha.id) ?? [];
       const explicitos = porLinha.get(linha.id) ?? [];
       if (explicitos.length > 0) {
         return Object.assign({}, linha, {
+          sentidos,
           status_efetivo: this.agregarStatusLinha(explicitos),
         });
       }
@@ -262,10 +280,10 @@ export class StatusService {
         .flatMap((e) => porEstacao.get(e.id) ?? []);
 
       return Object.assign({}, linha, {
+        sentidos,
         status_efetivo: this.derivarStatusLinhaDeEstacoes(estacoesDaLinha),
       });
     });
-
     // Regra 7.2.1 — Trem sem reportes há > 20 minutos é considerado inativo no mapa
     const limiteInatividade = new Date(agora.getTime() - JANELA_TREM_ATIVO_MS);
     const trensAtivos = trens

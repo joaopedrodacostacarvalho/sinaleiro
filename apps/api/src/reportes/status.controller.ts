@@ -1,4 +1,3 @@
-// apps/api/src/reportes/status.controller.ts
 import {
   Controller,
   Get,
@@ -12,7 +11,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
-import { interval, map, merge, Observable } from 'rxjs';
+import { interval, map, merge, Observable, startWith } from 'rxjs';
 import type { MapaStreamPayload } from '@sinaleiro/types';
 import { StatusService } from './status.service.js';
 
@@ -77,6 +76,13 @@ export class StatusController {
       })),
     );
 
-    return merge(atualizacoes$, heartbeat$);
+    const conectadoInicial: MessageEvent = {
+      data: {
+        tipo: 'ping',
+        timestamp: new Date().toISOString(),
+      } satisfies MapaStreamPayload,
+    };
+
+    return merge(atualizacoes$, heartbeat$).pipe(startWith(conectadoInicial));
   }
 }
