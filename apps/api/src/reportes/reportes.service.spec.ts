@@ -21,6 +21,7 @@ describe('ReportesService.create()', () => {
   let service: ReportesService;
   let reporteRepo: any;
   let estacaoRepo: any;
+  let linhaRepo: any;
   let reputacaoService: any;
   let statusService: any;
   let confirmacaoRepo: any;
@@ -47,6 +48,9 @@ describe('ReportesService.create()', () => {
         }),
       ),
       find: vi.fn().mockResolvedValue([]),
+    };
+    linhaRepo = {
+      findOne: vi.fn().mockResolvedValue(null),
     };
     reputacaoService = { getPeso: vi.fn().mockReturnValue(1.0) };
     statusService = {
@@ -85,11 +89,12 @@ describe('ReportesService.create()', () => {
       trensService,
       tremRepo,
       eventEmitter,
+      linhaRepo,
     );
   });
 
   // ---- Regra 3.1 ----
-  describe('validação de alvo e existência de estação', () => {
+  describe('validação de alvo, existência de estação e topologia Metrorec', () => {
     it('rejeita ESTACAO sem status_estacao', async () => {
       await expect(
         service.create(
@@ -130,23 +135,80 @@ describe('ReportesService.create()', () => {
       ).rejects.toThrow(NotFoundException);
     });
 
-    it('rejeita TREM quando a estação informada pertence a outra linha', async () => {
+    it('rejeita TREM quando a estação informada pertence a outra linha sem integração', async () => {
       estacaoRepo.findOne.mockResolvedValueOnce(
-        makeEstacao({ id: 20, linha_id: 2 }),
+        makeEstacao({ id: 20, nome: 'Aeroporto', linha_id: 3 }),
       );
+      linhaRepo.findOne.mockResolvedValueOnce({
+        id: 1,
+        nome: 'Linha Centro - Ramal Camaragibe',
+      });
 
       await expect(
         service.create(
           {
             tipo: TipoReporte.TREM,
             linha_id: 1,
-            sentido: Sentido.RECIFE,
+            sentido: Sentido.CAMARAGIBE,
             estacao_id: 20,
             status_trem: StatusTrem.NORMAL,
           },
           makeUsuario(),
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('permite TREM do ramal Jaboatão (linha 2) avistado em estação do tronco compartilhado (ex.: Coqueiral)', async () => {
+      estacaoRepo.findOne.mockResolvedValueOnce(
+        makeEstacao({ id: 10, nome: 'Coqueiral', linha_id: 1 }),
+      );
+      linhaRepo.findOne.mockResolvedValueOnce({
+        id: 2,
+        nome: 'Linha Centro - Ramal Jaboatão',
+      });
+
+      await expect(
+        service.create(
+          {
+            tipo: TipoReporte.TREM,
+            linha_id: 2,
+            sentido: Sentido.JABOATAO,
+            estacao_id: 10,
+            status_trem: StatusTrem.NORMAL,
+          },
+          makeUsuario(),
+        ),
+      ).resolves.toBeDefined();
+
+      expect(trensService.resolverTrem).toHaveBeenCalledWith(
+        2,
+        Sentido.JABOATAO,
+        undefined,
+        expect.anything(),
+      );
+    });
+
+    it('permite TREM da Linha Sul (linha 3) avistado em estação de integração (Joana Bezerra)', async () => {
+      estacaoRepo.findOne.mockResolvedValueOnce(
+        makeEstacao({ id: 2, nome: 'Joana Bezerra', linha_id: 1 }),
+      );
+      linhaRepo.findOne.mockResolvedValueOnce({
+        id: 3,
+        nome: 'Linha Sul',
+      });
+
+      await expect(
+        service.create(
+          {
+            tipo: TipoReporte.TREM,
+            linha_id: 3,
+            sentido: Sentido.CAJUEIRO_SECO,
+            estacao_id: 2,
+            status_trem: StatusTrem.NORMAL,
+          },
+          makeUsuario(),
+        ),
+      ).resolves.toBeDefined();
     });
   });
 
@@ -623,6 +685,7 @@ describe('ReportesService.create()', () => {
       ).resolves.toBeDefined();
     });
   });
+
   describe('autoria em update() e remove()', () => {
     it('bloqueia update com 403 se o usuário não for o autor do reporte', async () => {
       reporteRepo.findOne.mockResolvedValueOnce(

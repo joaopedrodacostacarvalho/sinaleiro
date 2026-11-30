@@ -147,31 +147,50 @@ export const CORES_LINHA_METROREC: Record<string, string> = {
   Sul: '#2563eb',
 };
 
-function extrairChaveStatus(raw: unknown, fallback: string): string {
-  if (typeof raw === 'string' && raw.trim()) {
-    return raw.trim().toLowerCase();
-  }
-  if (raw && typeof raw === 'object') {
-    const obj = raw as Record<string, unknown>;
-    const candidato = obj.status ?? obj.valor ?? obj.nome;
-    if (typeof candidato === 'string' && candidato.trim()) {
-      return candidato.trim().toLowerCase();
+function buscarNoMapa<T extends string>(
+  mapa: Record<T, StatusVisualConfig>,
+  raw: unknown,
+  fallback: T,
+): StatusVisualConfig {
+  const extrairTexto = (val: unknown): string | null => {
+    if (typeof val === 'string' && val.trim()) return val.trim();
+    if (val && typeof val === 'object') {
+      const obj = val as Record<string, unknown>;
+      const candidato =
+        obj.status ??
+        obj.status_estacao ??
+        obj.status_linha ??
+        obj.status_trem ??
+        obj.valor ??
+        obj.nome;
+      if (typeof candidato === 'string' && candidato.trim()) {
+        return candidato.trim();
+      }
+    }
+    return null;
+  };
+
+  const texto = extrairTexto(raw);
+  if (!texto) return mapa[fallback];
+
+  const candidatos = [texto, texto.toUpperCase(), texto.toLowerCase()] as T[];
+  for (const chave of candidatos) {
+    if (Object.prototype.hasOwnProperty.call(mapa, chave)) {
+      return mapa[chave];
     }
   }
-  return fallback;
+
+  return mapa[fallback];
 }
 
 export function getVisualEstacao(status?: unknown): StatusVisualConfig {
-  const key = extrairChaveStatus(status, StatusEstacao.NORMAL) as StatusEstacao;
-  return VISUAL_STATUS_ESTACAO[key] ?? VISUAL_STATUS_ESTACAO[StatusEstacao.NORMAL];
+  return buscarNoMapa(VISUAL_STATUS_ESTACAO, status, StatusEstacao.NORMAL);
 }
 
 export function getVisualLinha(status?: unknown): StatusVisualConfig {
-  const key = extrairChaveStatus(status, StatusLinha.NORMAL) as StatusLinha;
-  return VISUAL_STATUS_LINHA[key] ?? VISUAL_STATUS_LINHA[StatusLinha.NORMAL];
+  return buscarNoMapa(VISUAL_STATUS_LINHA, status, StatusLinha.NORMAL);
 }
 
 export function getVisualTrem(status?: unknown): StatusVisualConfig {
-  const key = extrairChaveStatus(status, StatusTrem.NORMAL) as StatusTrem;
-  return VISUAL_STATUS_TREM[key] ?? VISUAL_STATUS_TREM[StatusTrem.NORMAL];
+  return buscarNoMapa(VISUAL_STATUS_TREM, status, StatusTrem.NORMAL);
 }

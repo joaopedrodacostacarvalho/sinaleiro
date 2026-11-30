@@ -1,3 +1,4 @@
+// apps/api/src/observability/metrics.interceptor.ts
 import {
   CallHandler,
   ExecutionContext,
@@ -17,7 +18,11 @@ export class MetricsInterceptor implements NestInterceptor {
 
     const req = context.switchToHttp().getRequest<Request>();
     const res = context.switchToHttp().getResponse<Response>();
-    const route = req.route?.path ? `${req.baseUrl}${req.route.path}` : req.path;
+
+    const routePath = req.route?.path as string | undefined;
+    const route = routePath
+      ? `${req.baseUrl ?? ''}${routePath}` || '/'
+      : 'unmatched';
 
     if (route === '/metrics' || route.endsWith('/mapa/stream')) {
       return next.handle();
@@ -36,11 +41,13 @@ export class MetricsInterceptor implements NestInterceptor {
           this.metrics.httpRequestsTotal.inc(labels);
           endTimer(labels);
         },
-        error: (err: { status?: number }) => {
+        error: (err: { status?: number; getStatus?: () => number }) => {
+          const status =
+            typeof err?.getStatus === 'function' ? err.getStatus() : err?.status;
           const labels = {
             method: req.method,
             route,
-            status_code: String(err?.status ?? 500),
+            status_code: String(status ?? 500),
           };
           this.metrics.httpRequestsTotal.inc(labels);
           endTimer(labels);
