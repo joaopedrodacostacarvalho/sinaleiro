@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AppBar,
   Avatar,
@@ -36,14 +36,27 @@ export function SinaleiroAppBar({
 }: SinaleiroAppBarProps) {
   const theme = useTheme();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const [avatarFalhou, setAvatarFalhou] = useState(false);
 
   const reputacaoAtual = perfil?.usuario.reputacao ?? 0;
   const pesoVotoAtual = perfil?.peso ?? 1;
-  const avatarUrlSegura =
+
+  const urlValida =
     user?.photoURL &&
       (user.photoURL.startsWith('http://') || user.photoURL.startsWith('https://'))
       ? user.photoURL
       : undefined;
+
+  useEffect(() => {
+    setAvatarFalhou(false);
+  }, [urlValida]);
+
+  const avatarUrlSegura = avatarFalhou ? undefined : urlValida;
+  const inicialFallback =
+    perfil?.usuario.nome?.trim()?.[0]?.toUpperCase() ??
+    user?.displayName?.trim()?.[0]?.toUpperCase() ??
+    user?.email?.trim()?.[0]?.toUpperCase() ??
+    'P';
 
   return (
     <AppBar
@@ -52,21 +65,28 @@ export function SinaleiroAppBar({
       elevation={2}
       sx={{ zIndex: theme.zIndex.drawer + 1 }}
     >
-      <Toolbar sx={{ px: { xs: 1.25, sm: 2 }, gap: { xs: 0.5, sm: 1 }, minHeight: { xs: 56, sm: 64 } }}>
-        <Train color="primary" sx={{ fontSize: { xs: 22, sm: 24 }, flexShrink: 0 }} />
+      <Toolbar
+        disableGutters
+        sx={{
+          px: { xs: 1, sm: 2 },
+          gap: { xs: 0.5, sm: 1 },
+          minHeight: { xs: 56, sm: 64 },
+        }}
+      >
+        <Train color="primary" sx={{ fontSize: { xs: 21, sm: 24 }, flexShrink: 0 }} />
         <Typography
           variant="h6"
           sx={{
             fontWeight: 800,
             letterSpacing: -0.5,
-            fontSize: { xs: '1.05rem', sm: '1.25rem' },
+            fontSize: { xs: '1.02rem', sm: '1.25rem' },
             flexShrink: 0,
           }}
         >
           Sinaleiro
         </Typography>
 
-        <Box sx={{ flexGrow: 1, minWidth: 4 }} />
+        <Box sx={{ flexGrow: 1, minWidth: 2 }} />
 
         <Tooltip
           title={
@@ -79,10 +99,19 @@ export function SinaleiroAppBar({
             size="small"
             variant="outlined"
             color={sseConectado ? 'success' : 'default'}
-            label={isMobile ? (sseConectado ? 'Ao vivo' : 'Offline') : sseConectado ? 'Conectado' : 'Conectando...'}
+            label={
+              isMobile
+                ? sseConectado
+                  ? 'Ao vivo'
+                  : 'Offline'
+                : sseConectado
+                  ? 'Conectado'
+                  : 'Conectando...'
+            }
             sx={{
               height: 24,
-              '& .MuiChip-label': { px: { xs: 0.85, sm: 1.25 }, fontSize: { xs: 11, sm: 12 } },
+              flexShrink: 0,
+              '& .MuiChip-label': { px: { xs: 0.75, sm: 1.25 }, fontSize: { xs: 10.5, sm: 12 } },
             }}
           />
         </Tooltip>
@@ -100,21 +129,45 @@ export function SinaleiroAppBar({
               }
               sx={{
                 height: 24,
-                '& .MuiChip-label': { px: { xs: 0.85, sm: 1.25 }, fontSize: { xs: 11, sm: 12 } },
+                flexShrink: 0,
+                '& .MuiChip-label': { px: { xs: 0.75, sm: 1.25 }, fontSize: { xs: 10.5, sm: 12 } },
               }}
             />
           </Tooltip>
         )}
 
         <Tooltip title="Atualizar mapa">
-          <IconButton onClick={onRefresh} size="small" sx={{ p: { xs: 0.5, sm: 0.75 } }}>
+          <IconButton
+            onClick={onRefresh}
+            size="small"
+            sx={{ p: { xs: 0.4, sm: 0.75 }, flexShrink: 0 }}
+          >
             <Refresh fontSize="small" />
           </IconButton>
         </Tooltip>
 
-        <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} size="small" sx={{ p: 0.25 }}>
-          <Avatar src={avatarUrlSegura} sx={{ width: 30, height: 30, fontSize: 14 }}>
-            {user?.displayName?.[0] ?? user?.email?.[0] ?? 'P'}
+        <IconButton
+          onClick={(e) => setMenuAnchor(e.currentTarget)}
+          size="small"
+          sx={{ p: 0.25, flexShrink: 0, mr: { xs: 0.25, sm: 0 } }}
+        >
+          <Avatar
+            src={avatarUrlSegura}
+            alt={perfil?.usuario.nome ?? user?.displayName ?? 'Passageiro'}
+            onError={() => setAvatarFalhou(true)}
+            slotProps={{
+              img: {
+                referrerPolicy: 'no-referrer',
+              },
+            }}
+            sx={{
+              width: { xs: 28, sm: 30 },
+              height: { xs: 28, sm: 30 },
+              fontSize: 13,
+              fontWeight: 700,
+            }}
+          >
+            {inicialFallback}
           </Avatar>
         </IconButton>
 
