@@ -1,8 +1,11 @@
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
   signInWithCustomToken,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import {
@@ -71,6 +74,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signInWithPopup(auth, googleProvider);
   };
 
+  const signInWithEmail = async (email: string, senha: string) => {
+    await signInWithEmailAndPassword(auth, email.trim(), senha);
+  };
+
+  const signUpWithEmail = async (nome: string, email: string, senha: string) => {
+    const credencial = await createUserWithEmailAndPassword(
+      auth,
+      email.trim(),
+      senha,
+    );
+    const nomeLimpo = nome.trim();
+    if (nomeLimpo) {
+      await updateProfile(credencial.user, { displayName: nomeLimpo });
+      await credencial.user.reload();
+      await credencial.user.getIdToken(true);
+      await refreshPerfil();
+    }
+  };
+
   const signInWithToken = async (customToken: string) => {
     await signInWithCustomToken(auth, customToken.trim());
   };
@@ -89,6 +111,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         syncError,
         loading,
         signIn,
+        signInWithEmail,
+        signUpWithEmail,
         signInWithToken,
         refreshPerfil,
         signOutUser,
