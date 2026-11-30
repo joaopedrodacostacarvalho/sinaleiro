@@ -67,6 +67,7 @@ export function Login() {
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
+  const [confirmarSenha, setConfirmarSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
 
   const [customToken, setCustomToken] = useState('');
@@ -75,6 +76,17 @@ export function Login() {
   const [erro, setErro] = useState<string | null>(null);
 
   const isDev = import.meta.env.DEV;
+  const modoEfetivo: ModoLogin = isDev ? modo : 'CONTA';
+  const senhasDivergentes =
+    acaoEmail === 'CADASTRAR' &&
+    confirmarSenha.length > 0 &&
+    senha !== confirmarSenha;
+
+  function alternarAcaoEmail(novaAcao: AcaoEmail) {
+    setAcaoEmail(novaAcao);
+    setConfirmarSenha('');
+    setErro(null);
+  }
 
   async function handleGoogleLogin() {
     setCarregando(true);
@@ -92,9 +104,19 @@ export function Login() {
     e.preventDefault();
     if (!email.trim() || !senha) return;
 
-    if (acaoEmail === 'CADASTRAR' && nome.trim().length < 2) {
-      setErro('Informe seu nome (mínimo de 2 caracteres).');
-      return;
+    if (acaoEmail === 'CADASTRAR') {
+      if (nome.trim().length < 2) {
+        setErro('Informe seu nome (mínimo de 2 caracteres).');
+        return;
+      }
+      if (senha.length < 6) {
+        setErro('A senha deve ter pelo menos 6 caracteres.');
+        return;
+      }
+      if (senha !== confirmarSenha) {
+        setErro('As senhas não coincidem. Verifique e tente novamente.');
+        return;
+      }
     }
 
     setCarregando(true);
@@ -183,24 +205,32 @@ export function Login() {
               </Typography>
             </Box>
 
-            <Stack direction="row" spacing={1}>
+            <Stack
+              direction="row"
+              spacing={1}
+              useFlexGap
+              sx={{ flexWrap: 'wrap', justifyContent: 'center' }}
+            >
               <Chip size="small" label="🔴 Centro-1" variant="outlined" />
               <Chip size="small" label="🟠 Centro-2" variant="outlined" />
               <Chip size="small" label="🔵 Sul" variant="outlined" />
+              <Chip size="small" label="🟢 VLT" variant="outlined" />
             </Stack>
 
-            <Tabs
-              value={modo}
-              onChange={(_, v: ModoLogin) => {
-                setModo(v);
-                setErro(null);
-              }}
-              variant="fullWidth"
-              sx={{ width: '100%' }}
-            >
-              <Tab value="CONTA" label="Acesso Passageiro" />
-              <Tab value="TOKEN" label="Custom Token" />
-            </Tabs>
+            {isDev && (
+              <Tabs
+                value={modoEfetivo}
+                onChange={(_, v: ModoLogin) => {
+                  setModo(v);
+                  setErro(null);
+                }}
+                variant="fullWidth"
+                sx={{ width: '100%' }}
+              >
+                <Tab value="CONTA" label="Acesso Passageiro" />
+                <Tab value="TOKEN" label="Custom Token" />
+              </Tabs>
+            )}
 
             {erro && (
               <Alert severity="error" sx={{ width: '100%' }}>
@@ -208,7 +238,7 @@ export function Login() {
               </Alert>
             )}
 
-            {modo === 'CONTA' ? (
+            {modoEfetivo === 'CONTA' ? (
               <Stack spacing={2} sx={{ width: '100%' }}>
                 <Stack
                   component="form"
@@ -278,12 +308,30 @@ export function Login() {
                     }}
                   />
 
+                  {acaoEmail === 'CADASTRAR' && (
+                    <TextField
+                      type={mostrarSenha ? 'text' : 'password'}
+                      label="Confirmar senha"
+                      placeholder="Repita a senha informada acima"
+                      value={confirmarSenha}
+                      onChange={(e) => setConfirmarSenha(e.target.value)}
+                      size="small"
+                      fullWidth
+                      required
+                      error={senhasDivergentes}
+                      helperText={
+                        senhasDivergentes ? 'As senhas não coincidem' : undefined
+                      }
+                      autoComplete="new-password"
+                    />
+                  )}
+
                   <Button
                     type="submit"
                     variant="contained"
                     size="large"
                     fullWidth
-                    disabled={carregando}
+                    disabled={carregando || senhasDivergentes}
                     startIcon={acaoEmail === 'CADASTRAR' ? <PersonAdd /> : <LoginIcon />}
                     sx={{ py: 1.2, fontWeight: 700 }}
                   >
@@ -304,10 +352,7 @@ export function Login() {
                         type="button"
                         underline="hover"
                         sx={{ fontWeight: 700 }}
-                        onClick={() => {
-                          setAcaoEmail('CADASTRAR');
-                          setErro(null);
-                        }}
+                        onClick={() => alternarAcaoEmail('CADASTRAR')}
                       >
                         Cadastre-se
                       </Link>
@@ -320,10 +365,7 @@ export function Login() {
                         type="button"
                         underline="hover"
                         sx={{ fontWeight: 700 }}
-                        onClick={() => {
-                          setAcaoEmail('ENTRAR');
-                          setErro(null);
-                        }}
+                        onClick={() => alternarAcaoEmail('ENTRAR')}
                       >
                         Fazer login
                       </Link>
@@ -374,28 +416,24 @@ export function Login() {
                   Autenticar com Token
                 </Button>
 
-                {isDev && (
-                  <>
-                    <Divider>Ambiente Local (DEV)</Divider>
-                    <Stack direction="row" spacing={1}>
-                      <TextField
-                        size="small"
-                        label="UID de teste"
-                        value={uidDev}
-                        onChange={(e) => setUidDev(e.target.value)}
-                        fullWidth
-                      />
-                      <Button
-                        variant="outlined"
-                        disabled={carregando || !uidDev.trim()}
-                        onClick={() => void handleGerarTokenDev()}
-                        sx={{ whiteSpace: 'nowrap' }}
-                      >
-                        Entrar rápido
-                      </Button>
-                    </Stack>
-                  </>
-                )}
+                <Divider>Ambiente Local (DEV)</Divider>
+                <Stack direction="row" spacing={1}>
+                  <TextField
+                    size="small"
+                    label="UID de teste"
+                    value={uidDev}
+                    onChange={(e) => setUidDev(e.target.value)}
+                    fullWidth
+                  />
+                  <Button
+                    variant="outlined"
+                    disabled={carregando || !uidDev.trim()}
+                    onClick={() => void handleGerarTokenDev()}
+                    sx={{ whiteSpace: 'nowrap' }}
+                  >
+                    Entrar rápido
+                  </Button>
+                </Stack>
               </Stack>
             )}
           </Stack>
