@@ -7,21 +7,68 @@ import {
   CardContent,
   Chip,
   Divider,
+  IconButton,
+  InputAdornment,
+  Link,
   Stack,
   Tab,
   Tabs,
   TextField,
   Typography,
 } from '@mui/material';
-import { Key, Login as LoginIcon, Train } from '@mui/icons-material';
+import {
+  Google,
+  Key,
+  Login as LoginIcon,
+  PersonAdd,
+  Visibility,
+  VisibilityOff,
+} from '@mui/icons-material';
+import { FirebaseError } from 'firebase/app';
 import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../auth/useAuth';
 
-type ModoLogin = 'GOOGLE' | 'TOKEN';
+type ModoLogin = 'CONTA' | 'TOKEN';
+type AcaoEmail = 'ENTRAR' | 'CADASTRAR';
+
+function traduzirErroFirebase(err: unknown): string {
+  if (err instanceof FirebaseError) {
+    switch (err.code) {
+      case 'auth/invalid-email':
+        return 'O endereço de e-mail informado é inválido.';
+      case 'auth/user-disabled':
+        return 'Esta conta foi desativada.';
+      case 'auth/user-not-found':
+      case 'auth/wrong-password':
+      case 'auth/invalid-credential':
+        return 'E-mail ou senha incorretos.';
+      case 'auth/email-already-in-use':
+        return 'Este e-mail já está cadastrado. Tente entrar na sua conta.';
+      case 'auth/weak-password':
+        return 'A senha deve ter pelo menos 6 caracteres.';
+      case 'auth/too-many-requests':
+        return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
+      case 'auth/popup-closed-by-user':
+        return 'O login com o Google foi cancelado.';
+      case 'auth/operation-not-allowed':
+        return 'Login com e-mail e senha não está habilitado no Firebase.';
+      default:
+        return `Erro de autenticação (${err.code}).`;
+    }
+  }
+  return err instanceof Error ? err.message : 'Falha inesperada ao autenticar.';
+}
 
 export function Login() {
-  const { signIn, signInWithToken } = useAuth();
-  const [modo, setModo] = useState<ModoLogin>('GOOGLE');
+  const { signIn, signInWithEmail, signUpWithEmail, signInWithToken } = useAuth();
+  const [modo, setModo] = useState<ModoLogin>('CONTA');
+  const [acaoEmail, setAcaoEmail] = useState<AcaoEmail>('ENTRAR');
+
+  const [nome, setNome] = useState('');
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [mostrarSenha, setMostrarSenha] = useState(false);
+
   const [customToken, setCustomToken] = useState('');
   const [uidDev, setUidDev] = useState('passageiro-dev-01');
   const [carregando, setCarregando] = useState(false);
@@ -35,7 +82,31 @@ export function Login() {
     try {
       await signIn();
     } catch (err) {
-      setErro(err instanceof Error ? err.message : 'Falha ao autenticar com o Google.');
+      setErro(traduzirErroFirebase(err));
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  async function handleEmailSubmit(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!email.trim() || !senha) return;
+
+    if (acaoEmail === 'CADASTRAR' && nome.trim().length < 2) {
+      setErro('Informe seu nome (mínimo de 2 caracteres).');
+      return;
+    }
+
+    setCarregando(true);
+    setErro(null);
+    try {
+      if (acaoEmail === 'CADASTRAR') {
+        await signUpWithEmail(nome, email, senha);
+      } else {
+        await signInWithEmail(email, senha);
+      }
+    } catch (err) {
+      setErro(traduzirErroFirebase(err));
     } finally {
       setCarregando(false);
     }
@@ -49,9 +120,7 @@ export function Login() {
     try {
       await signInWithToken(customToken);
     } catch (err) {
-      setErro(
-        err instanceof Error ? err.message : 'Token inválido ou expirado.',
-      );
+      setErro(traduzirErroFirebase(err));
     } finally {
       setCarregando(false);
     }
@@ -86,29 +155,26 @@ export function Login() {
         alignItems: 'center',
         justifyContent: 'center',
         px: 2,
+        py: 3,
         background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #dc2626 100%)',
       }}
     >
       <Card sx={{ maxWidth: 440, width: '100%', borderRadius: 4, boxShadow: 12 }}>
         <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
-          <Stack spacing={2.5} sx={{ alignItems: "center" }}>
+          <Stack spacing={2.25} sx={{ alignItems: 'center' }}>
             <Box
+              component="img"
+              src="/sinaleiro-logo.png"
+              alt="Logo do Sinaleiro"
               sx={{
-                width: 64,
-                height: 64,
-                borderRadius: 3,
-                bgcolor: 'primary.main',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: 3,
+                width: 72,
+                height: 72,
+                objectFit: 'contain',
+                filter: 'drop-shadow(0 4px 10px rgba(15, 23, 42, 0.25))',
               }}
-            >
-              <Train sx={{ fontSize: 38 }} />
-            </Box>
+            />
 
-            <Box sx={{ textAlign: 'center' }} >
+            <Box sx={{ textAlign: 'center' }}>
               <Typography variant="h4" sx={{ fontWeight: 800, letterSpacing: -0.5 }}>
                 Sinaleiro
               </Typography>
@@ -132,7 +198,7 @@ export function Login() {
               variant="fullWidth"
               sx={{ width: '100%' }}
             >
-              <Tab value="GOOGLE" label="Conta Google" />
+              <Tab value="CONTA" label="Acesso Passageiro" />
               <Tab value="TOKEN" label="Custom Token" />
             </Tabs>
 
@@ -142,18 +208,143 @@ export function Login() {
               </Alert>
             )}
 
-            {modo === 'GOOGLE' ? (
-              <Button
-                variant="contained"
-                size="large"
-                fullWidth
-                disabled={carregando}
-                startIcon={<LoginIcon />}
-                onClick={() => void handleGoogleLogin()}
-                sx={{ py: 1.4, fontWeight: 700 }}
-              >
-                {carregando ? 'Conectando...' : 'Entrar com o Google'}
-              </Button>
+            {modo === 'CONTA' ? (
+              <Stack spacing={2} sx={{ width: '100%' }}>
+                <Stack
+                  component="form"
+                  onSubmit={(e) => void handleEmailSubmit(e)}
+                  spacing={1.75}
+                >
+                  {acaoEmail === 'CADASTRAR' && (
+                    <TextField
+                      label="Nome ou apelido"
+                      placeholder="Ex.: Maria Silva"
+                      value={nome}
+                      onChange={(e) => setNome(e.target.value)}
+                      size="small"
+                      fullWidth
+                      required
+                      autoComplete="name"
+                    />
+                  )}
+
+                  <TextField
+                    type="email"
+                    label="E-mail"
+                    placeholder="voce@exemplo.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    size="small"
+                    fullWidth
+                    required
+                    autoComplete="email"
+                  />
+
+                  <TextField
+                    type={mostrarSenha ? 'text' : 'password'}
+                    label="Senha"
+                    placeholder={
+                      acaoEmail === 'CADASTRAR'
+                        ? 'Mínimo de 6 caracteres'
+                        : 'Sua senha'
+                    }
+                    value={senha}
+                    onChange={(e) => setSenha(e.target.value)}
+                    size="small"
+                    fullWidth
+                    required
+                    autoComplete={
+                      acaoEmail === 'CADASTRAR' ? 'new-password' : 'current-password'
+                    }
+                    slotProps={{
+                      input: {
+                        endAdornment: (
+                          <InputAdornment position="end">
+                            <IconButton
+                              aria-label="Alternar visibilidade da senha"
+                              onClick={() => setMostrarSenha((prev) => !prev)}
+                              edge="end"
+                              size="small"
+                            >
+                              {mostrarSenha ? (
+                                <VisibilityOff fontSize="small" />
+                              ) : (
+                                <Visibility fontSize="small" />
+                              )}
+                            </IconButton>
+                          </InputAdornment>
+                        ),
+                      },
+                    }}
+                  />
+
+                  <Button
+                    type="submit"
+                    variant="contained"
+                    size="large"
+                    fullWidth
+                    disabled={carregando}
+                    startIcon={acaoEmail === 'CADASTRAR' ? <PersonAdd /> : <LoginIcon />}
+                    sx={{ py: 1.2, fontWeight: 700 }}
+                  >
+                    {carregando
+                      ? 'Aguarde...'
+                      : acaoEmail === 'CADASTRAR'
+                        ? 'Criar conta'
+                        : 'Entrar com e-mail'}
+                  </Button>
+                </Stack>
+
+                <Typography variant="body2" color="text.secondary" align="center">
+                  {acaoEmail === 'ENTRAR' ? (
+                    <>
+                      Ainda não tem conta?{' '}
+                      <Link
+                        component="button"
+                        type="button"
+                        underline="hover"
+                        sx={{ fontWeight: 700 }}
+                        onClick={() => {
+                          setAcaoEmail('CADASTRAR');
+                          setErro(null);
+                        }}
+                      >
+                        Cadastre-se
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      Já possui cadastro?{' '}
+                      <Link
+                        component="button"
+                        type="button"
+                        underline="hover"
+                        sx={{ fontWeight: 700 }}
+                        onClick={() => {
+                          setAcaoEmail('ENTRAR');
+                          setErro(null);
+                        }}
+                      >
+                        Fazer login
+                      </Link>
+                    </>
+                  )}
+                </Typography>
+
+                <Divider>ou</Divider>
+
+                <Button
+                  variant="outlined"
+                  size="large"
+                  fullWidth
+                  disabled={carregando}
+                  startIcon={<Google />}
+                  onClick={() => void handleGoogleLogin()}
+                  sx={{ py: 1.2, fontWeight: 700 }}
+                >
+                  Continuar com o Google
+                </Button>
+              </Stack>
             ) : (
               <Stack
                 component="form"

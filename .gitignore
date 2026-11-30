@@ -25,6 +25,13 @@ apps/api/test/*.map
 *firebase-adminsdk*.json
 .secrets/
 
+# Ambientes e cache do Firebase
+.env.production
+.env.*.local
+apps/web/.env.production
+.firebase/
+firebase-debug.log
+
 # Logs
 logs/
 *.log

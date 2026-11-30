@@ -13,7 +13,7 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import { Refresh, Train } from '@mui/icons-material';
+import { Refresh } from '@mui/icons-material';
 import type { User } from 'firebase/auth';
 import type { PerfilPassageiro } from '../api/mapa';
 
@@ -73,7 +73,17 @@ export function SinaleiroAppBar({
           minHeight: { xs: 56, sm: 64 },
         }}
       >
-        <Train color="primary" sx={{ fontSize: { xs: 21, sm: 24 }, flexShrink: 0 }} />
+        <Box
+          component="img"
+          src="/sinaleiro-logo.png"
+          alt="Sinaleiro"
+          sx={{
+            width: { xs: 26, sm: 30 },
+            height: { xs: 26, sm: 30 },
+            objectFit: 'contain',
+            flexShrink: 0,
+          }}
+        />
         <Typography
           variant="h6"
           sx={{
