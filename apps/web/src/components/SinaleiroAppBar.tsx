@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Alert,
   AppBar,
   Avatar,
   Box,
@@ -8,12 +9,14 @@ import {
   IconButton,
   Menu,
   MenuItem,
+  Popover,
+  Stack,
   Toolbar,
   Tooltip,
   Typography,
   useTheme,
 } from '@mui/material';
-import { Refresh } from '@mui/icons-material';
+import { AccessTime, Refresh } from '@mui/icons-material';
 import type { User } from 'firebase/auth';
 import type { PerfilPassageiro } from '../api/mapa';
 
@@ -36,6 +39,7 @@ export function SinaleiroAppBar({
 }: SinaleiroAppBarProps) {
   const theme = useTheme();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const [horarioAnchor, setHorarioAnchor] = useState<HTMLElement | null>(null);
   const [avatarFalhou, setAvatarFalhou] = useState(false);
 
   const reputacaoAtual = perfil?.usuario.reputacao ?? 0;
@@ -121,7 +125,10 @@ export function SinaleiroAppBar({
             sx={{
               height: 24,
               flexShrink: 0,
-              '& .MuiChip-label': { px: { xs: 0.75, sm: 1.25 }, fontSize: { xs: 10.5, sm: 12 } },
+              '& .MuiChip-label': {
+                px: { xs: 0.75, sm: 1.25 },
+                fontSize: { xs: 10.5, sm: 12 },
+              },
             }}
           />
         </Tooltip>
@@ -140,11 +147,25 @@ export function SinaleiroAppBar({
               sx={{
                 height: 24,
                 flexShrink: 0,
-                '& .MuiChip-label': { px: { xs: 0.75, sm: 1.25 }, fontSize: { xs: 10.5, sm: 12 } },
+                '& .MuiChip-label': {
+                  px: { xs: 0.75, sm: 1.25 },
+                  fontSize: { xs: 10.5, sm: 12 },
+                },
               }}
             />
           </Tooltip>
         )}
+
+        <Tooltip title="Horários de operação (dez/2026)">
+          <IconButton
+            onClick={(e) => setHorarioAnchor(e.currentTarget)}
+            size="small"
+            aria-label="Horários de operação do Metrorec"
+            sx={{ p: { xs: 0.4, sm: 0.75 }, flexShrink: 0 }}
+          >
+            <AccessTime fontSize="small" />
+          </IconButton>
+        </Tooltip>
 
         <Tooltip title="Atualizar mapa">
           <IconButton
@@ -180,6 +201,58 @@ export function SinaleiroAppBar({
             {inicialFallback}
           </Avatar>
         </IconButton>
+
+        <Popover
+          open={Boolean(horarioAnchor)}
+          anchorEl={horarioAnchor}
+          onClose={() => setHorarioAnchor(null)}
+          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          slotProps={{
+            paper: {
+              sx: { p: 2, maxWidth: 340, borderRadius: 2.5, mt: 1 },
+            },
+          }}
+        >
+          <Stack spacing={1.25}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
+              Grade Horária · Dezembro de 2026
+            </Typography>
+
+            <Box>
+              <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>
+                🔴🟠 Linha Centro (Camaragibe e Jaboatão)
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                5h às 22h (segunda a sábado; e domingos 6, 13, 20 e 27 de dezembro).
+              </Typography>
+            </Box>
+
+            <Box>
+              <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>
+                🔵 Linha Sul
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                5h às 22h (segunda a sábado; e domingos 6, 13, 20 e 27 de dezembro).
+              </Typography>
+            </Box>
+
+            <Box>
+              <Typography variant="caption" sx={{ fontWeight: 700, display: 'block' }}>
+                🟢 Linha Diesel / VLT
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                Segunda a sexta das 5h às 20h · Sábados das 5h às 15h.
+              </Typography>
+            </Box>
+
+            <Alert severity="info" sx={{ py: 0.25, px: 1 }}>
+              <Typography variant="caption" component="div" sx={{ lineHeight: 1.35 }}>
+                O fechamento às 22h nas linhas Centro e Sul ocorre devido às obras de substituição de telhados (como em Afogados e Joana Bezerra). Consulte os canais oficiais da CBTU/Metrô Recife para eventuais atualizações.
+              </Typography>
+            </Alert>
+          </Stack>
+        </Popover>
 
         <Menu
           anchorEl={menuAnchor}

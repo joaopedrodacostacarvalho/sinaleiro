@@ -34,6 +34,7 @@ import {
   VISUAL_STATUS_LINHA,
   VISUAL_STATUS_TREM,
 } from '../constants/statusVisual';
+import { verificarHorarioLinha } from '../utils/horarioMetrorec';
 import {
   formatarLabelSentido,
   formatarNomeLinhaCurto,
@@ -115,6 +116,9 @@ export function DrawerReporte({
     : null;
   const visualTremAtual = tremAlvo
     ? getVisualTrem(tremAlvo.status_efetivo)
+    : null;
+  const horarioLinha = linhaAtual
+    ? verificarHorarioLinha(linhaAtual.nome, new Date(agoraMs))
     : null;
   const proximidadeEstacaoAtual = estacaoAtual
     ? proximas.find((p) => p.estacao.id === estacaoAtual.id) ?? null
@@ -201,6 +205,23 @@ export function DrawerReporte({
         <Tab value="TREM" label="Trem" />
         <Tab value="LINHA" label="Linha" />
       </Tabs>
+
+      {horarioLinha && (
+        <Alert
+          severity={horarioLinha.aberta ? 'info' : 'warning'}
+          sx={{ mb: 2, py: 0.5 }}
+        >
+          <Typography variant="caption" component="div" sx={{ fontWeight: 700 }}>
+            {horarioLinha.aberta
+              ? 'Grade oficial em operação'
+              : 'Fora do horário comercial'}
+          </Typography>
+          <Typography variant="caption" component="div">
+            {horarioLinha.resumoHorario}.
+            {horarioLinha.avisoEspecial ? ` ${horarioLinha.avisoEspecial}` : ''}
+          </Typography>
+        </Alert>
+      )}
 
       {proximidadeEstacaoAtual?.na_estacao && (
         <Alert severity="success" sx={{ mb: 2, py: 0.25 }}>
