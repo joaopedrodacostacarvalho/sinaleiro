@@ -28,6 +28,7 @@ import { FirebaseError } from 'firebase/app';
 import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../auth/useAuth';
 import { registrarEvento } from '../lib/telemetry';
+import { AvisoTermosPrivacidade } from './AvisoTermosPrivacidade';
 
 type ModoLogin = 'CONTA' | 'TOKEN';
 type AcaoEmail = 'ENTRAR' | 'CADASTRAR';
@@ -430,6 +431,8 @@ export function Login() {
                   multiline
                   minRows={2}
                 />
+
+                <AvisoTermosPrivacidade />
 
                 <Button
                   type="submit"
