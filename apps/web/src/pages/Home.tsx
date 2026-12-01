@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
   Button,
   CircularProgress,
   Fab,
+  IconButton,
+  Paper,
   Snackbar,
   Stack,
   Typography,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
-import { DirectionsSubway, MyLocation } from '@mui/icons-material';
+import { Close, DirectionsSubway, MyLocation } from '@mui/icons-material';
 import type { EstacaoMapa, LinhaMapa, TremMapa } from '../api/mapa';
 import {
   confirmarReporte,
@@ -43,6 +45,9 @@ import {
   formatarNomeLinhaCurto,
   resolverLinhaIdParaSentido,
 } from '../utils/metrorecFormatters';
+import { registrarEvento, registrarNps } from '../lib/telemetry';
+
+const NPS_RESPONDIDO_KEY = 'sinaleiro_nps_enviado';
 
 export function Home() {
   const theme = useTheme();
@@ -82,6 +87,23 @@ export function Home() {
   const [refreshTick, setRefreshTick] = useState(0);
   const [agoraMs, setAgoraMs] = useState(() => Date.now());
 
+  // Pesquisa NPS discreta
+  const [mostrarNps, setMostrarNps] = useState(
+    () => localStorage.getItem(NPS_RESPONDIDO_KEY) !== 'true',
+  );
+  const [notaNps, setNotaNps] = useState<number | null>(null);
+  const [enviandoNps, setEnviandoNps] = useState(false);
+
+  const registradoRef = useRef(false);
+
+  useEffect(() => {
+    if (registradoRef.current) return;
+    registradoRef.current = true;
+    registrarEvento(
+      { categoria: 'uso', nome: 'map_viewed' },
+      { unicoNaSessao: true },
+    );
+  }, []);
 
   useEffect(() => {
     if (!drawerAberto) return;
@@ -221,6 +243,27 @@ export function Home() {
     setFocoInicialAplicado(true);
     setCentroFoco([Number(estacao.latitude), Number(estacao.longitude)]);
     setDrawerAberto(true);
+
+    registrarEvento({
+      categoria: 'uso',
+      nome: 'station_selected',
+      propriedades: {
+        estacao_id: estacao.id,
+        estacao_nome: estacao.nome,
+        linha_id: linha.id,
+        status_atual: estacao.status_efetivo,
+        origem: 'mapa',
+      },
+    });
+    registrarEvento({
+      categoria: 'uso',
+      nome: 'report_drawer_opened',
+      propriedades: {
+        origem: 'estacao',
+        aba: 'ESTACAO',
+        estacao_id: estacao.id,
+      },
+    });
   }
 
   function handleSelectTrem(trem: TremMapa, linha: LinhaMapa) {
@@ -233,6 +276,26 @@ export function Home() {
     }
     setAbaAtiva('TREM');
     setDrawerAberto(true);
+
+    registrarEvento({
+      categoria: 'uso',
+      nome: 'train_selected',
+      propriedades: {
+        trem_id: trem.id,
+        linha_id: linha.id,
+        sentido: trem.sentido,
+        status_atual: trem.status_efetivo,
+      },
+    });
+    registrarEvento({
+      categoria: 'uso',
+      nome: 'report_drawer_opened',
+      propriedades: {
+        origem: 'trem',
+        aba: 'TREM',
+        estacao_id: trem.estacao_atual_id ?? null,
+      },
+    });
   }
 
   const [aguardandoCentralizacaoGps, setAguardandoCentralizacaoGps] = useState(false);
@@ -274,6 +337,19 @@ export function Home() {
         latitude: geo.coords?.lat,
         longitude: geo.coords?.lng,
       });
+
+      registrarEvento({
+        categoria: 'uso',
+        nome: 'report_submitted',
+        propriedades: {
+          tipo: 'ESTACAO',
+          status,
+          estacao_id: estacaoAlvo.id,
+          linha_id: estacaoAlvo.linha_id,
+          confianca: criado.confianca,
+        },
+      });
+
       setDrawerAberto(false);
       setFocoInicialAplicado(true);
       setCentroFoco([Number(estacaoAlvo.latitude), Number(estacaoAlvo.longitude)]);
@@ -326,6 +402,19 @@ export function Home() {
         latitude: geo.coords?.lat,
         longitude: geo.coords?.lng,
       });
+
+      registrarEvento({
+        categoria: 'uso',
+        nome: 'report_submitted',
+        propriedades: {
+          tipo: 'TREM',
+          status,
+          estacao_id: estacaoAvistamento?.id,
+          linha_id: linhaDestinoId,
+          confianca: criado.confianca,
+        },
+      });
+
       if (criado.trem_id) setTremIdSelecionado(criado.trem_id);
       setDrawerAberto(false);
       if (estacaoAvistamento) {
@@ -376,6 +465,18 @@ export function Home() {
         latitude: geo.coords?.lat,
         longitude: geo.coords?.lng,
       });
+
+      registrarEvento({
+        categoria: 'uso',
+        nome: 'report_submitted',
+        propriedades: {
+          tipo: 'LINHA',
+          status,
+          linha_id: linhaAlvo.id,
+          confianca: criado.confianca,
+        },
+      });
+
       setDrawerAberto(false);
 
       setSnackbar(
@@ -412,6 +513,16 @@ export function Home() {
         tipo,
         geo.coords ? { latitude: geo.coords.lat, longitude: geo.coords.lng } : undefined,
       );
+
+      registrarEvento({
+        categoria: 'uso',
+        nome: 'report_voted',
+        propriedades: {
+          reporte_id: reporteId,
+          tipo_voto: tipo === TipoConfirmacao.CONFIRMAR ? 'CONFIRMAR' : 'DISCORDAR',
+        },
+      });
+
       setSnackbar({
         severidade: 'success',
         mensagem:
@@ -427,6 +538,19 @@ export function Home() {
     } finally {
       setVotandoId(null);
     }
+  }
+
+  async function handleEnviarNps() {
+    if (notaNps === null || enviandoNps) return;
+    setEnviandoNps(true);
+    await registrarNps(notaNps);
+    localStorage.setItem(NPS_RESPONDIDO_KEY, 'true');
+    setEnviandoNps(false);
+    setMostrarNps(false);
+    setSnackbar({
+      severidade: 'success',
+      mensagem: 'Obrigado por avaliar o Sinaleiro!',
+    });
   }
 
   const todasEstacoes = (mapa?.linhas ?? []).flatMap((linha) =>
@@ -477,6 +601,15 @@ export function Home() {
         onSelectLinha={(id) => {
           setLinhaFiltroId(id);
           if (id !== null) setLinhaIdSelecionada(id);
+          const linhaObj = (mapa?.linhas ?? []).find((l) => l.id === id);
+          registrarEvento({
+            categoria: 'uso',
+            nome: 'line_filtered',
+            propriedades: {
+              linha_id: id,
+              linha_nome: linhaObj ? formatarNomeLinhaCurto(linhaObj.nome) : 'Todas',
+            },
+          });
         }}
       />
 
@@ -521,6 +654,64 @@ export function Home() {
         )}
       </Box>
 
+      {/* Card discreto de NPS */}
+      {mostrarNps && !drawerAberto && !snackbar && (
+        <Paper
+          elevation={4}
+          sx={{
+            position: 'fixed',
+            bottom: { xs: 84, sm: 20 },
+            left: 16,
+            zIndex: 990,
+            p: 1.5,
+            maxWidth: 340,
+            borderRadius: 3,
+            bgcolor: 'rgba(255, 255, 255, 0.97)',
+          }}
+        >
+          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+            <Typography variant="caption" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
+              De 0 a 10, quanto o Sinaleiro ajudou na sua decisão de trajeto?
+            </Typography>
+            <IconButton
+              size="small"
+              aria-label="Fechar avaliação"
+              onClick={() => setMostrarNps(false)}
+            >
+              <Close fontSize="small" />
+            </IconButton>
+          </Stack>
+
+          <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+            {Array.from({ length: 11 }, (_, nota) => (
+              <Button
+                key={nota}
+                size="small"
+                variant={notaNps === nota ? 'contained' : 'outlined'}
+                onClick={() => setNotaNps(nota)}
+                sx={{ minWidth: 26, px: 0, py: 0.25, fontSize: 11, fontWeight: 700 }}
+              >
+                {nota}
+              </Button>
+            ))}
+          </Stack>
+
+          {notaNps !== null && (
+            <Button
+              size="small"
+              variant="contained"
+              color="success"
+              fullWidth
+              disabled={enviandoNps}
+              onClick={() => void handleEnviarNps()}
+              sx={{ mt: 1, fontWeight: 700 }}
+            >
+              {enviandoNps ? 'Enviando...' : `Enviar nota ${notaNps}`}
+            </Button>
+          )}
+        </Paper>
+      )}
+
       {/* Botões Flutuantes Inferiores */}
       <Stack
         direction="row"
@@ -532,7 +723,22 @@ export function Home() {
           zIndex: 1000,
         }}
       >
-        <Fab variant="extended" color="primary" onClick={() => setDrawerAberto(true)}>
+        <Fab
+          variant="extended"
+          color="primary"
+          onClick={() => {
+            setDrawerAberto(true);
+            registrarEvento({
+              categoria: 'uso',
+              nome: 'report_drawer_opened',
+              propriedades: {
+                origem: 'fab',
+                aba: abaAtiva,
+                estacao_id: estacaoIdEfetiva,
+              },
+            });
+          }}
+        >
           <DirectionsSubway sx={{ mr: 1 }} />
           Reportar agora
         </Fab>
@@ -569,6 +775,17 @@ export function Home() {
           setLinhaIdSelecionada(lin.id);
           setTremIdSelecionado(null);
           setSentidoTrem('');
+          registrarEvento({
+            categoria: 'uso',
+            nome: 'station_selected',
+            propriedades: {
+              estacao_id: est.id,
+              estacao_nome: est.nome,
+              linha_id: lin.id,
+              status_atual: est.status_efetivo,
+              origem: 'drawer',
+            },
+          });
         }}
         onChangeLinhaId={(id) => {
           setLinhaIdSelecionada(id);

@@ -1,4 +1,3 @@
-// apps/api/src/observability/metrics.controller.ts
 import {
   Controller,
   ForbiddenException,
@@ -34,6 +33,6 @@ export class MetricsController {
       }
     }
 
-    return this.metrics.registry.metrics();
+    return this.metrics.getPrometheusMetrics();
   }
 }

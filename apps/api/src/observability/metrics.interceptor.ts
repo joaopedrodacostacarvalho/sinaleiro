@@ -1,4 +1,3 @@
-// apps/api/src/observability/metrics.interceptor.ts
 import {
   CallHandler,
   ExecutionContext,
@@ -28,29 +27,29 @@ export class MetricsInterceptor implements NestInterceptor {
       return next.handle();
     }
 
-    const endTimer = this.metrics.httpRequestDurationSeconds.startTimer();
+    const inicio = process.hrtime.bigint();
+    const calcularDuracaoMs = () =>
+      Number(process.hrtime.bigint() - inicio) / 1_000_000;
 
     return next.handle().pipe(
       tap({
         next: () => {
-          const labels = {
-            method: req.method,
+          this.metrics.recordHttpRequest(
+            req.method,
             route,
-            status_code: String(res.statusCode),
-          };
-          this.metrics.httpRequestsTotal.inc(labels);
-          endTimer(labels);
+            res.statusCode,
+            calcularDuracaoMs(),
+          );
         },
         error: (err: { status?: number; getStatus?: () => number }) => {
           const status =
             typeof err?.getStatus === 'function' ? err.getStatus() : err?.status;
-          const labels = {
-            method: req.method,
+          this.metrics.recordHttpRequest(
+            req.method,
             route,
-            status_code: String(status ?? 500),
-          };
-          this.metrics.httpRequestsTotal.inc(labels);
-          endTimer(labels);
+            status ?? 500,
+            calcularDuracaoMs(),
+          );
         },
       }),
     );
