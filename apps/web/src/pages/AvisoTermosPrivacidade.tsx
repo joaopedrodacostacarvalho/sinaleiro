@@ -86,7 +86,7 @@ export function AvisoTermosPrivacidade() {
                 3. Compartilhamento e Exclusão
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Seus dados pessoais não são vendidos nem compartilhados com terceiros para fins publicitários. Caso deseje a exclusão da sua conta e dos registros associados, entre em contato pelo e-mail: <strong>jpsimplyunlucky@gmail.com</strong>.
+                Seus dados pessoais não são vendidos nem compartilhados com terceiros para fins publicitários. Caso deseje a exclusão da sua conta e dos registros associados, entre em contato pelo e-mail: <strong>jpcc@discente.ifpe.edu.br</strong>.
               </Typography>
             </Box>
           </Stack>

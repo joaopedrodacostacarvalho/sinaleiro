@@ -432,8 +432,6 @@ export function Login() {
                   minRows={2}
                 />
 
-                <AvisoTermosPrivacidade />
-
                 <Button
                   type="submit"
                   variant="contained"
@@ -465,6 +463,8 @@ export function Login() {
                 </Stack>
               </Stack>
             )}
+
+            <AvisoTermosPrivacidade />
           </Stack>
         </CardContent>
       </Card>
