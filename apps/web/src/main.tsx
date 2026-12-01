@@ -7,6 +7,9 @@ import { theme } from './theme.ts'
 import { CssBaseline } from '@mui/material'
 import { AuthProvider } from './auth/AuthContext.tsx'
 import 'leaflet/dist/leaflet.css';
+import { iniciarTelemetria } from './lib/telemetry.ts'
+
+iniciarTelemetria();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

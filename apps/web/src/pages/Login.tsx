@@ -27,6 +27,7 @@ import {
 import { FirebaseError } from 'firebase/app';
 import { apiFetch, ApiError } from '../api/client';
 import { useAuth } from '../auth/useAuth';
+import { registrarEvento } from '../lib/telemetry';
 
 type ModoLogin = 'CONTA' | 'TOKEN';
 type AcaoEmail = 'ENTRAR' | 'CADASTRAR';
@@ -93,6 +94,11 @@ export function Login() {
     setErro(null);
     try {
       await signIn();
+      registrarEvento({
+        categoria: 'uso',
+        nome: 'auth_completed',
+        propriedades: { metodo: 'google' },
+      });
     } catch (err) {
       setErro(traduzirErroFirebase(err));
     } finally {
@@ -124,8 +130,18 @@ export function Login() {
     try {
       if (acaoEmail === 'CADASTRAR') {
         await signUpWithEmail(nome, email, senha);
+        registrarEvento({
+          categoria: 'uso',
+          nome: 'auth_completed',
+          propriedades: { metodo: 'email_signup' },
+        });
       } else {
         await signInWithEmail(email, senha);
+        registrarEvento({
+          categoria: 'uso',
+          nome: 'auth_completed',
+          propriedades: { metodo: 'email_login' },
+        });
       }
     } catch (err) {
       setErro(traduzirErroFirebase(err));
@@ -141,6 +157,11 @@ export function Login() {
     setErro(null);
     try {
       await signInWithToken(customToken);
+      registrarEvento({
+        categoria: 'uso',
+        nome: 'auth_completed',
+        propriedades: { metodo: 'custom_token' },
+      });
     } catch (err) {
       setErro(traduzirErroFirebase(err));
     } finally {
@@ -158,6 +179,11 @@ export function Login() {
         body: JSON.stringify({ uid: uidDev.trim() }),
       });
       await signInWithToken(res.custom_token);
+      registrarEvento({
+        categoria: 'uso',
+        nome: 'auth_completed',
+        propriedades: { metodo: 'custom_token' },
+      });
     } catch (err) {
       setErro(
         err instanceof ApiError
