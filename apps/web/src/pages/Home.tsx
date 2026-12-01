@@ -75,9 +75,16 @@ export function Home() {
   const [sentidoTrem, setSentidoTrem] = useState<string>('');
   const [idVagao, setIdVagao] = useState<string>('');
 
-  // Reportes ativos e feedback de ações
-  const [reportesAtivos, setReportesAtivos] = useState<Reporte[]>([]);
-  const [loadingReportes, setLoadingReportes] = useState(false);
+  // Reportes ativos (do alvo no Drawer) e reportes das estações próximas
+  const [reportesState, setReportesState] = useState<{
+    chave: string;
+    lista: Reporte[];
+  }>({ chave: '', lista: [] });
+  const [chaveCarregando, setChaveCarregando] = useState<string | null>(null);
+  const [reportesProximos, setReportesProximos] = useState<Reporte[]>([]);
+  const [loadingReportesProximos, setLoadingReportesProximos] = useState(false);
+  const [erroReportesProximos, setErroReportesProximos] = useState<string | null>(null);
+
   const [enviandoReporte, setEnviandoReporte] = useState(false);
   const [votandoId, setVotandoId] = useState<string | null>(null);
   const [snackbar, setSnackbar] = useState<{
@@ -110,6 +117,40 @@ export function Home() {
     const timer = window.setInterval(() => setAgoraMs(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, [drawerAberto]);
+
+  const buscarReportesProximos = useCallback(async () => {
+    if (proximas.length === 0) {
+      setReportesProximos([]);
+      setErroReportesProximos(null);
+      return;
+    }
+
+    setLoadingReportesProximos(true);
+    setErroReportesProximos(null);
+    try {
+      const resultados = await Promise.allSettled(
+        proximas.map((p) => fetchReportesAtivos('estacao', p.estacao.id)),
+      );
+      const consolidados: Reporte[] = [];
+      let todasFalharam = true;
+
+      for (const res of resultados) {
+        if (res.status === 'fulfilled') {
+          todasFalharam = false;
+          consolidados.push(...res.value);
+        }
+      }
+
+      if (todasFalharam) {
+        setErroReportesProximos('Não foi possível carregar os reportes das estações próximas.');
+      }
+      setReportesProximos(consolidados);
+    } catch {
+      setErroReportesProximos('Não foi possível carregar os reportes das estações próximas.');
+    } finally {
+      setLoadingReportesProximos(false);
+    }
+  }, [proximas]);
 
   const estacaoIdEfetiva =
     estacaoIdSelecionada ?? (proximas.length > 0 ? proximas[0].estacao.id : null);
@@ -198,33 +239,32 @@ export function Home() {
   const linhaAlvoId = abaAtiva === 'LINHA' ? (contextoAtual.linha?.id ?? null) : null;
   const tremAlvoId = abaAtiva === 'TREM' ? (tremAlvoEfetivo?.id ?? null) : null;
 
+  const alvoReporte =
+    abaAtiva === 'ESTACAO' ? 'estacao' : abaAtiva === 'LINHA' ? 'linha' : 'trem';
+  const alvoIdReporte =
+    abaAtiva === 'ESTACAO'
+      ? estacaoAlvoId
+      : abaAtiva === 'LINHA'
+        ? linhaAlvoId
+        : tremAlvoId;
+  const chaveReporteAtual =
+    drawerAberto && alvoIdReporte != null ? `${alvoReporte}:${alvoIdReporte}` : '';
+
   useEffect(() => {
-    if (!drawerAberto) return;
-
-    const alvo =
-      abaAtiva === 'ESTACAO' ? 'estacao' : abaAtiva === 'LINHA' ? 'linha' : 'trem';
-    const alvoId =
-      abaAtiva === 'ESTACAO'
-        ? estacaoAlvoId
-        : abaAtiva === 'LINHA'
-          ? linhaAlvoId
-          : tremAlvoId;
-
-    if (alvoId == null) {
-      setReportesAtivos([]);
-      return;
-    }
+    if (!chaveReporteAtual || alvoIdReporte == null) return;
 
     let ativo = true;
     const buscarReportes = async () => {
-      setLoadingReportes(true);
+      setChaveCarregando(chaveReporteAtual);
       try {
-        const lista = await fetchReportesAtivos(alvo, alvoId);
-        if (ativo) setReportesAtivos(lista);
+        const lista = await fetchReportesAtivos(alvoReporte, alvoIdReporte);
+        if (ativo) setReportesState({ chave: chaveReporteAtual, lista });
       } catch {
-        if (ativo) setReportesAtivos([]);
+        if (ativo) setReportesState({ chave: chaveReporteAtual, lista: [] });
       } finally {
-        if (ativo) setLoadingReportes(false);
+        if (ativo) {
+          setChaveCarregando((atual) => (atual === chaveReporteAtual ? null : atual));
+        }
       }
     };
 
@@ -232,7 +272,12 @@ export function Home() {
     return () => {
       ativo = false;
     };
-  }, [drawerAberto, abaAtiva, estacaoAlvoId, linhaAlvoId, tremAlvoId, refreshTick]);
+  }, [chaveReporteAtual, alvoReporte, alvoIdReporte, refreshTick]);
+
+  const reportesAtivos =
+    reportesState.chave === chaveReporteAtual ? reportesState.lista : [];
+  const loadingReportes =
+    Boolean(chaveReporteAtual) && chaveCarregando === chaveReporteAtual;
 
   function handleSelectEstacao(estacao: EstacaoMapa, linha: LinhaMapa) {
     setEstacaoIdSelecionada(estacao.id);
@@ -298,13 +343,8 @@ export function Home() {
     });
   }
 
-  const [aguardandoCentralizacaoGps, setAguardandoCentralizacaoGps] = useState(false);
 
-  useEffect(() => {
-    if (!aguardandoCentralizacaoGps || geo.loading) return;
-
-    setAguardandoCentralizacaoGps(false);
-
+  function handleCentralizarGPS() {
     if (geo.coords) {
       setFocoInicialAplicado(true);
       setCentroFoco([geo.coords.lat, geo.coords.lng]);
@@ -314,13 +354,13 @@ export function Home() {
         setTremIdSelecionado(null);
         setDrawerAberto(true);
       }
-    } else if (geo.error) {
+      geo.refresh();
+      return;
+    }
+
+    if (geo.error) {
       setErroMsg(geo.error);
     }
-  }, [aguardandoCentralizacaoGps, geo.loading, geo.coords, geo.error, proximas]);
-
-  function handleCentralizarGPS() {
-    setAguardandoCentralizacaoGps(true);
     geo.refresh();
   }
 
@@ -557,6 +597,12 @@ export function Home() {
     (linha.estacoes ?? []).map((est) => ({ estacao: est, linha })),
   );
 
+  function handleSelecionarEstacaoProxima(estacaoId: number, linhaId: number) {
+    const match = todasEstacoes.find((x) => x.estacao.id === estacaoId);
+    if (!match) return;
+    handleSelectEstacao(match.estacao, match.linha ?? { id: linhaId } as LinhaMapa);
+  }
+
   return (
     <Box sx={{ position: 'relative', width: '100vw', height: '100dvh', overflow: 'hidden' }}>
       <SinaleiroAppBar
@@ -564,6 +610,18 @@ export function Home() {
         perfil={perfil}
         sseConectado={sseConectado}
         isMobile={isMobile}
+        proximas={proximas}
+        reportesProximos={reportesProximos}
+        loadingReportesProximos={loadingReportesProximos}
+        erroReportesProximos={erroReportesProximos}
+        votandoId={votandoId}
+        agoraMs={agoraMs}
+        onAbrirReportesProximos={() => {
+          setAgoraMs(Date.now());
+          void buscarReportesProximos();
+        }}
+        onConfirmarReporte={(id, tipo) => void handleConfirmacao(id, tipo)}
+        onSelecionarEstacaoProxima={handleSelecionarEstacaoProxima}
         onRefresh={() => {
           void recarregarMapa();
           setRefreshTick((t) => t + 1);

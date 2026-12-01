@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Alert,
   AppBar,
@@ -16,15 +16,26 @@ import {
   Typography,
   useTheme,
 } from '@mui/material';
-import { AccessTime, Refresh } from '@mui/icons-material';
+import { AccessTime, NearMe, Refresh } from '@mui/icons-material';
 import type { User } from 'firebase/auth';
 import type { PerfilPassageiro } from '../api/mapa';
+import type { EstacaoProxima, Reporte, TipoConfirmacao } from '../api/types';
+import { ResumoReportesProximos } from './ResumoReportesProximos';
 
 interface SinaleiroAppBarProps {
   user: User | null;
   perfil: PerfilPassageiro | null;
   sseConectado: boolean;
   isMobile: boolean;
+  proximas: EstacaoProxima[];
+  reportesProximos: Reporte[];
+  loadingReportesProximos: boolean;
+  erroReportesProximos: string | null;
+  votandoId: string | null;
+  agoraMs: number;
+  onAbrirReportesProximos: () => void;
+  onConfirmarReporte: (reporteId: string, tipo: TipoConfirmacao) => void;
+  onSelecionarEstacaoProxima: (estacaoId: number, linhaId: number) => void;
   onRefresh: () => void;
   onSignOut: () => Promise<void>;
 }
@@ -34,13 +45,22 @@ export function SinaleiroAppBar({
   perfil,
   sseConectado,
   isMobile,
+  proximas,
+  reportesProximos,
+  loadingReportesProximos,
+  erroReportesProximos,
+  votandoId,
+  agoraMs,
+  onAbrirReportesProximos,
+  onConfirmarReporte,
+  onSelecionarEstacaoProxima,
   onRefresh,
   onSignOut,
 }: SinaleiroAppBarProps) {
   const theme = useTheme();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [horarioAnchor, setHorarioAnchor] = useState<HTMLElement | null>(null);
-  const [avatarFalhou, setAvatarFalhou] = useState(false);
+  const [proximosAnchor, setProximosAnchor] = useState<HTMLElement | null>(null);
 
   const reputacaoAtual = perfil?.usuario.reputacao ?? 0;
   const pesoVotoAtual = perfil?.peso ?? 1;
@@ -51,9 +71,8 @@ export function SinaleiroAppBar({
       ? user.photoURL
       : undefined;
 
-  useEffect(() => {
-    setAvatarFalhou(false);
-  }, [urlValida]);
+  const [avatarUrlComFalha, setAvatarUrlComFalha] = useState<string | null>(null);
+  const avatarFalhou = Boolean(urlValida && avatarUrlComFalha === urlValida);
 
   const avatarUrlSegura = avatarFalhou ? undefined : urlValida;
   const inicialFallback =
@@ -156,6 +175,20 @@ export function SinaleiroAppBar({
           </Tooltip>
         )}
 
+        <Tooltip title="Reportes nas estações próximas">
+          <IconButton
+            onClick={(e) => {
+              setProximosAnchor(e.currentTarget);
+              onAbrirReportesProximos();
+            }}
+            size="small"
+            aria-label="Reportes nas estações próximas"
+            sx={{ p: { xs: 0.4, sm: 0.75 }, flexShrink: 0 }}
+          >
+            <NearMe fontSize="small" />
+          </IconButton>
+        </Tooltip>
+
         <Tooltip title="Horários de operação (dez/2026)">
           <IconButton
             onClick={(e) => setHorarioAnchor(e.currentTarget)}
@@ -171,6 +204,7 @@ export function SinaleiroAppBar({
           <IconButton
             onClick={onRefresh}
             size="small"
+            aria-label="Atualizar mapa"
             sx={{ p: { xs: 0.4, sm: 0.75 }, flexShrink: 0 }}
           >
             <Refresh fontSize="small" />
@@ -180,12 +214,13 @@ export function SinaleiroAppBar({
         <IconButton
           onClick={(e) => setMenuAnchor(e.currentTarget)}
           size="small"
+          aria-label="Menu do passageiro"
           sx={{ p: 0.25, flexShrink: 0, mr: { xs: 0.25, sm: 0 } }}
         >
           <Avatar
             src={avatarUrlSegura}
             alt={perfil?.usuario.nome ?? user?.displayName ?? 'Passageiro'}
-            onError={() => setAvatarFalhou(true)}
+            onError={() => setAvatarUrlComFalha(urlValida ?? null)}
             slotProps={{
               img: {
                 referrerPolicy: 'no-referrer',
@@ -201,6 +236,21 @@ export function SinaleiroAppBar({
             {inicialFallback}
           </Avatar>
         </IconButton>
+
+        <ResumoReportesProximos
+          open={Boolean(proximosAnchor)}
+          anchorEl={proximosAnchor}
+          proximas={proximas}
+          reportes={reportesProximos}
+          loading={loadingReportesProximos}
+          error={erroReportesProximos}
+          usuarioAtualId={perfil?.usuario.id}
+          votandoId={votandoId}
+          agoraMs={agoraMs}
+          onClose={() => setProximosAnchor(null)}
+          onConfirmar={onConfirmarReporte}
+          onSelecionarEstacao={onSelecionarEstacaoProxima}
+        />
 
         <Popover
           open={Boolean(horarioAnchor)}

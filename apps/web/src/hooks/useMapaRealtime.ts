@@ -41,7 +41,14 @@ export function useMapaRealtime(onErro: (mensagem: string) => void) {
       }
     };
 
-    void recarregarMapa();
+    const sincronizarInicial = async () => {
+      await Promise.resolve();
+      if (ativo) {
+        await recarregarMapa();
+      }
+    };
+
+    void sincronizarInicial();
 
     if (typeof window !== 'undefined' && 'EventSource' in window) {
       eventSource = new EventSource(`${API_BASE_URL}/mapa/stream`);
