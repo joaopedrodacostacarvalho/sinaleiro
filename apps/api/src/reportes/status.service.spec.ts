@@ -238,6 +238,28 @@ describe('StatusService.getStatusTrem()', () => {
     const r = await service.getStatusTrem('t-1');
     expect(r?.status).toBe(StatusTrem.ATRASO);
   });
+
+  it('retorna status SAIU_ESTACAO ou NO_RECUO com estacao_id e atualizado_em', async () => {
+    const criadoEm = new Date('2026-12-02T01:00:00.000Z');
+    reporteRepo.find.mockResolvedValueOnce([
+      makeReporte({
+        tipo: TipoReporte.TREM,
+        trem_id: 't-26',
+        estacao_id: 3,
+        status_trem: StatusTrem.SAIU_ESTACAO,
+        confianca: 20,
+        data_hora_criacao: criadoEm,
+      }),
+    ]);
+
+    const r = await service.getStatusTrem('t-26');
+    expect(r).toEqual({
+      status: StatusTrem.SAIU_ESTACAO,
+      confianca: 20,
+      estacao_id: 3,
+      atualizado_em: criadoEm,
+    });
+  });
 });
 
 describe('StatusService.getMapa() e invalidarAlvo()', () => {
@@ -358,5 +380,48 @@ describe('StatusService.getMapa() e invalidarAlvo()', () => {
     expect(cache.del).toHaveBeenCalledWith('mapa:geral');
     expect(cache.del).toHaveBeenCalledWith('status:trem:trem-99');
     expect(estacaoRepo.findOne).not.toHaveBeenCalled();
+  });
+
+  it('expõe estacao_atual_id e ultimo_avistamento_em nos trens ativos do mapa usando fallback do reporte', async () => {
+    const agora = new Date();
+    const criadoEm = new Date(agora.getTime() - 3 * 60_000);
+
+    estacaoRepo.find.mockResolvedValue([
+      makeEstacao({ id: 3, linha_id: 1, nome: 'Afogados' }),
+    ]);
+    linhaRepo.find.mockResolvedValue([{ id: 1, nome: 'Linha Centro' }]);
+    tremRepo.find.mockResolvedValue([
+      {
+        id: 'trem-26',
+        linha_id: 1,
+        id_vagao: '26',
+        estacao_atual_id: null,
+        ultimo_avistamento_em: null,
+      },
+    ]);
+    reporteRepo.find.mockResolvedValue([
+      makeReporte({
+        tipo: TipoReporte.TREM,
+        estacao_id: 3,
+        trem_id: 'trem-26',
+        status_trem: StatusTrem.SAIU_ESTACAO,
+        confianca: 15,
+        data_hora_criacao: criadoEm,
+      }),
+    ]);
+
+    const mapa = (await service.getMapa()) as MapaTesteResultado & {
+      trens: Array<{
+        id: string;
+        estacao_atual_id: number | null;
+        ultimo_avistamento_em: Date | null;
+        status_efetivo: { status: StatusTrem };
+      }>;
+    };
+
+    expect(mapa.trens).toHaveLength(1);
+    expect(mapa.trens[0].estacao_atual_id).toBe(3);
+    expect(mapa.trens[0].ultimo_avistamento_em).toEqual(criadoEm);
+    expect(mapa.trens[0].status_efetivo.status).toBe(StatusTrem.SAIU_ESTACAO);
   });
 });
