@@ -47,6 +47,26 @@ export class CreateReporteDto {
   linha_id?: number;
 
   @ApiPropertyOptional({
+    description:
+      'ID da estação inicial do trecho em via singela (obrigatório se status_linha = VIA_SINGELA)',
+    example: 2,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  estacao_de_id?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'ID da estação final do trecho em via singela (obrigatório se status_linha = VIA_SINGELA)',
+    example: 5,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  estacao_para_id?: number;
+
+  @ApiPropertyOptional({
     description: 'Sentido da viagem (obrigatório se tipo = TREM)',
     enum: Sentido,
     example: Sentido.RECIFE,
@@ -113,7 +133,6 @@ export class CreateReporteDto {
     enum: [0, 5, 10, 15],
     description: 'Há quantos minutos o trem foi visto na estação (0 = Agora)',
   })
-
   @IsOptional()
   @IsInt()
   @IsIn([0, 5, 10, 15])

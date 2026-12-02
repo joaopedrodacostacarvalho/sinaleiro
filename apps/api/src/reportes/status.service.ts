@@ -15,6 +15,7 @@ import { Linha } from '../linhas/entities/linha.entity.js';
 import { Trem } from '../trens/entities/trem.entity.js';
 import { CacheService } from '../common/cache/cache.service.js';
 import { resolverSentidosEstacao } from './metrorec-topologia.js';
+import { TrechoViaSingela } from '@sinaleiro/types';
 
 export interface StatusEstacaoResultado {
   status: StatusEstacao;
@@ -24,6 +25,7 @@ export interface StatusEstacaoResultado {
 export interface StatusLinhaResultado {
   status: StatusLinha;
   confianca: number;
+  trecho_via_singela?: TrechoViaSingela | null;
 }
 
 export interface StatusTremResultado {
@@ -50,7 +52,8 @@ const GRAVIDADE_ESTACAO: Record<StatusEstacao, number> = {
 };
 
 const GRAVIDADE_LINHA: Record<StatusLinha, number> = {
-  [StatusLinha.PARALISADA]: 3,
+  [StatusLinha.PARALISADA]: 4,
+  [StatusLinha.VIA_SINGELA]: 3,
   [StatusLinha.ATENCAO]: 2,
   [StatusLinha.NORMAL]: 1,
 };
@@ -508,9 +511,34 @@ export class StatusService {
       return { status: StatusLinha.NORMAL, confianca: 0 };
     }
 
+    let trechoViaSingela: TrechoViaSingela | null = null;
+    if (melhorStatus === StatusLinha.VIA_SINGELA) {
+      const melhorTrecho = [...reportes]
+        .filter(
+          (r) =>
+            r.status_linha === StatusLinha.VIA_SINGELA &&
+            r.estacao_de_id != null &&
+            r.estacao_para_id != null,
+        )
+        .sort(
+          (a, b) =>
+            b.confianca - a.confianca ||
+            new Date(b.data_hora_criacao).getTime() -
+            new Date(a.data_hora_criacao).getTime(),
+        )[0];
+
+      if (melhorTrecho) {
+        trechoViaSingela = {
+          estacao_de_id: melhorTrecho.estacao_de_id!,
+          estacao_para_id: melhorTrecho.estacao_para_id!,
+        };
+      }
+    }
+
     return {
       status: melhorStatus,
       confianca: Math.min(100, Math.round(maiorSoma)),
+      ...(trechoViaSingela ? { trecho_via_singela: trechoViaSingela } : {}),
     };
   }
 }

@@ -1274,4 +1274,101 @@ describe('Sinaleiro API (E2E)', () => {
         .expect(404);
     });
   });
+  describe('Via Singela em Linha (trecho De/Para e exibição no /mapa)', () => {
+    it('valida trecho obrigatório/distinto, cria reporte VIA_SINGELA e exibe o trecho ativo em GET /v1/mapa', async () => {
+      const linhaId = estacaoRecife.linha_id;
+      const tokenAutor = criarTokenTeste('e2e-via-singela-autor');
+      const tokenVal1 = criarTokenTeste('e2e-via-singela-val1');
+      const tokenVal2 = criarTokenTeste('e2e-via-singela-val2');
+
+      // 1. Rejeita VIA_SINGELA sem estacao_de_id / estacao_para_id (400 Bad Request)
+      await request(app.getHttpServer())
+        .post('/v1/reportes')
+        .set('Authorization', `Bearer ${tokenAutor}`)
+        .send({
+          tipo: TipoReporte.LINHA,
+          linha_id: linhaId,
+          status_linha: StatusLinha.VIA_SINGELA,
+        })
+        .expect(400);
+
+      // 2. Rejeita VIA_SINGELA com estacao_de_id === estacao_para_id (400 Bad Request)
+      await request(app.getHttpServer())
+        .post('/v1/reportes')
+        .set('Authorization', `Bearer ${tokenAutor}`)
+        .send({
+          tipo: TipoReporte.LINHA,
+          linha_id: linhaId,
+          status_linha: StatusLinha.VIA_SINGELA,
+          estacao_de_id: estacaoRecife.id,
+          estacao_para_id: estacaoRecife.id,
+        })
+        .expect(400);
+
+      // 3. Cria reporte válido de VIA_SINGELA entre Recife e Joana Bezerra
+      const criadoRes = await request(app.getHttpServer())
+        .post('/v1/reportes')
+        .set('Authorization', `Bearer ${tokenAutor}`)
+        .send({
+          tipo: TipoReporte.LINHA,
+          linha_id: linhaId,
+          status_linha: StatusLinha.VIA_SINGELA,
+          estacao_de_id: estacaoRecife.id,
+          estacao_para_id: estacaoJoanaBezerra.id,
+        })
+        .expect(201);
+
+      const reporteCriado = criadoRes.body as {
+        id: string;
+        status_linha: StatusLinha;
+        estacao_de_id: number;
+        estacao_para_id: number;
+      };
+      expect(reporteCriado.status_linha).toBe(StatusLinha.VIA_SINGELA);
+      expect(reporteCriado.estacao_de_id).toBe(estacaoRecife.id);
+      expect(reporteCriado.estacao_para_id).toBe(estacaoJoanaBezerra.id);
+
+      // 4. Confirma o reporte para atingir confiança >= 20 e atualizar status_efetivo da linha
+      for (const token of [tokenVal1, tokenVal2]) {
+        await request(app.getHttpServer())
+          .post(`/v1/reportes/${reporteCriado.id}/confirmacoes`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({
+            tipo: TipoConfirmacao.CONFIRMAR,
+          })
+          .expect(201);
+      }
+
+      // 5. Verifica que GET /v1/mapa expõe status VIA_SINGELA e o trecho ativo na linha
+      const mapaComViaSingelaRes = await request(app.getHttpServer())
+        .get('/v1/mapa')
+        .expect(200);
+
+      const mapaAtualizadoBody = mapaComViaSingelaRes.body as {
+        linhas: Array<{
+          id: number;
+          status_efetivo: {
+            status: StatusLinha;
+            confianca: number;
+            trecho_via_singela?: {
+              estacao_de_id: number;
+              estacao_para_id: number;
+            } | null;
+          };
+        }>;
+      };
+
+      const linhaAtualizada = mapaAtualizadoBody.linhas.find(
+        (l) => l.id === linhaId,
+      );
+      expect(linhaAtualizada).toBeDefined();
+      expect(linhaAtualizada?.status_efetivo.status).toBe(
+        StatusLinha.VIA_SINGELA,
+      );
+      expect(linhaAtualizada?.status_efetivo.trecho_via_singela).toEqual({
+        estacao_de_id: estacaoRecife.id,
+        estacao_para_id: estacaoJoanaBezerra.id,
+      });
+    });
+  });
 });

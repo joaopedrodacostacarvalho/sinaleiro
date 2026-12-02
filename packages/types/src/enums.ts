@@ -24,6 +24,7 @@ export enum StatusEstacao {
 export enum StatusLinha {
   NORMAL = 'NORMAL',
   ATENCAO = 'ATENCAO',
+  VIA_SINGELA = 'VIA_SINGELA',
   PARALISADA = 'PARALISADA',
 }
 

@@ -38,16 +38,28 @@ import { Linha } from '../../linhas/entities/linha.entity.js';
   (tipo = 'ESTACAO'
     AND estacao_id IS NOT NULL AND status_estacao IS NOT NULL
     AND linha_id IS NULL AND trem_id IS NULL
-    AND status_linha IS NULL AND status_trem IS NULL)
+    AND status_linha IS NULL AND status_trem IS NULL
+    AND estacao_de_id IS NULL AND estacao_para_id IS NULL)
   OR
   (tipo = 'LINHA'
     AND linha_id IS NOT NULL AND status_linha IS NOT NULL
     AND estacao_id IS NULL AND trem_id IS NULL
-    AND status_estacao IS NULL AND status_trem IS NULL)
+    AND status_estacao IS NULL AND status_trem IS NULL
+    AND (
+      (status_linha = 'VIA_SINGELA'
+        AND estacao_de_id IS NOT NULL
+        AND estacao_para_id IS NOT NULL
+        AND estacao_de_id <> estacao_para_id)
+      OR
+      (status_linha <> 'VIA_SINGELA'
+        AND estacao_de_id IS NULL
+        AND estacao_para_id IS NULL)
+    ))
   OR
   (tipo = 'TREM'
     AND trem_id IS NOT NULL AND estacao_id IS NOT NULL AND status_trem IS NOT NULL
-    AND linha_id IS NULL AND status_estacao IS NULL AND status_linha IS NULL)
+    AND linha_id IS NULL AND status_estacao IS NULL AND status_linha IS NULL
+    AND estacao_de_id IS NULL AND estacao_para_id IS NULL)
 `,
 )
 export class Reporte {
@@ -68,6 +80,12 @@ export class Reporte {
 
   @Column({ type: 'integer', nullable: true })
   linha_id: number | null;
+
+  @Column({ type: 'integer', nullable: true })
+  estacao_de_id: number | null;
+
+  @Column({ type: 'integer', nullable: true })
+  estacao_para_id: number | null;
 
   @Column({ type: 'enum', enum: StatusEstacao, nullable: true })
   status_estacao: StatusEstacao | null;
@@ -104,6 +122,14 @@ export class Reporte {
   @ManyToOne(() => Estacao, (estacao) => estacao.reportes, { nullable: true })
   @JoinColumn({ name: 'estacao_id' })
   estacao: Relation<Estacao | null>;
+
+  @ManyToOne(() => Estacao, { nullable: true })
+  @JoinColumn({ name: 'estacao_de_id' })
+  estacao_de: Relation<Estacao | null>;
+
+  @ManyToOne(() => Estacao, { nullable: true })
+  @JoinColumn({ name: 'estacao_para_id' })
+  estacao_para: Relation<Estacao | null>;
 
   @ManyToOne(() => Linha, (linha) => linha.reportes, { nullable: true })
   @JoinColumn({ name: 'linha_id' })

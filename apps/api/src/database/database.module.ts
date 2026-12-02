@@ -68,6 +68,7 @@ function sanitizarDatabaseUrl(rawUrl: string): string {
           ssl: usarSsl ? { rejectUnauthorized: false } : false,
           autoLoadEntities: true,
           migrations: [join(__dirname, 'migrations', `*${migrationExt}`)],
+          migrationsTransactionMode: 'each',
           retryAttempts: isTest ? 0 : 10,
           synchronize,
           migrationsRun,
