@@ -30,6 +30,8 @@ export enum StatusLinha {
 
 export enum StatusTrem {
   NORMAL = 'NORMAL',
+  SAIU_ESTACAO = 'SAIU_ESTACAO',
+  NO_RECUO = 'NO_RECUO',
   LOTADO = 'LOTADO',
   ATRASO = 'ATRASO',
   PARADO = 'PARADO',
