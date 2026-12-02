@@ -19,6 +19,7 @@ import {
 import type { MapaStreamPayload } from '@sinaleiro/types';
 import {
   StatusEstacao,
+  StatusLinha,
   TipoConfirmacao,
   TipoReporte,
 } from '@sinaleiro/types/enums';
@@ -38,7 +39,7 @@ import { haversineMetros } from '../common/geo/haversine.js';
 import {
   assertAlvoCoerente,
   calcularConfiancaInicialComPeso,
-  calcularExpiracao,
+  calcularExpiracaoReporte,
   isDuplicata,
 } from './reportes.regras.js';
 import { estacaoAtendeLinha } from './metrorec-topologia.js';
@@ -121,6 +122,47 @@ export class ReportesService {
       }
     }
 
+    // Valida trecho De/Para quando status_linha = VIA_SINGELA
+    const isViaSingela =
+      dto.tipo === TipoReporte.LINHA &&
+      dto.status_linha === StatusLinha.VIA_SINGELA;
+
+    if (isViaSingela) {
+      const [estacaoDe, estacaoPara, linhaAlvo] = await Promise.all([
+        this.estacaoRepo.findOne({ where: { id: dto.estacao_de_id! } }),
+        this.estacaoRepo.findOne({ where: { id: dto.estacao_para_id! } }),
+        this.linhaRepo && dto.linha_id != null
+          ? this.linhaRepo.findOne({ where: { id: dto.linha_id } })
+          : Promise.resolve(null),
+      ]);
+
+      if (!estacaoDe) {
+        throw new NotFoundException(
+          `Estação inicial #${dto.estacao_de_id} não encontrada`,
+        );
+      }
+      if (!estacaoPara) {
+        throw new NotFoundException(
+          `Estação final #${dto.estacao_para_id} não encontrada`,
+        );
+      }
+
+      if (dto.linha_id != null) {
+        const deAtende =
+          estacaoDe.linha_id === dto.linha_id ||
+          (linhaAlvo != null && estacaoAtendeLinha(estacaoDe, linhaAlvo));
+        const paraAtende =
+          estacaoPara.linha_id === dto.linha_id ||
+          (linhaAlvo != null && estacaoAtendeLinha(estacaoPara, linhaAlvo));
+
+        if (!deAtende || !paraAtende) {
+          throw new BadRequestException(
+            'As estações De e Para da via singela devem pertencer à linha selecionada',
+          );
+        }
+      }
+    }
+
     // Decisão Seção 11 — Estação FECHADA bloqueia novos reportes de TREM
     if (
       dto.tipo === TipoReporte.TREM &&
@@ -184,7 +226,7 @@ export class ReportesService {
 
       // Regra 3.3.3 — Renovação por reconfirmação (outro usuário)
       if (existente.usuario_id !== autor.id) {
-        const novaExpiracao = calcularExpiracao(dto.tipo, agora);
+        const novaExpiracao = calcularExpiracaoReporte(dto, agora);
         const expiracaoEstendida = new Date(
           Math.max(
             new Date(existente.data_hora_expiracao).getTime(),
@@ -276,6 +318,8 @@ export class ReportesService {
           : null,
       linha_id: dto.tipo === TipoReporte.LINHA ? (dto.linha_id ?? null) : null,
       trem_id: dto.tipo === TipoReporte.TREM ? tremId : null,
+      estacao_de_id: isViaSingela ? (dto.estacao_de_id ?? null) : null,
+      estacao_para_id: isViaSingela ? (dto.estacao_para_id ?? null) : null,
       status_estacao:
         dto.tipo === TipoReporte.ESTACAO ? (dto.status_estacao ?? null) : null,
       status_linha:
@@ -283,7 +327,7 @@ export class ReportesService {
       status_trem:
         dto.tipo === TipoReporte.TREM ? (dto.status_trem ?? null) : null,
       data_hora_criacao: agora,
-      data_hora_expiracao: calcularExpiracao(dto.tipo, agora),
+      data_hora_expiracao: calcularExpiracaoReporte(dto, agora),
       confianca,
       ativo: true,
       reputacao_aplicada: false,
@@ -507,6 +551,15 @@ export class ReportesService {
     }
 
     if (dto.tipo === TipoReporte.LINHA) {
+      if (dto.status_linha === StatusLinha.VIA_SINGELA) {
+        return {
+          ...base,
+          linha_id: dto.linha_id,
+          status_linha: dto.status_linha,
+          estacao_de_id: dto.estacao_de_id,
+          estacao_para_id: dto.estacao_para_id,
+        };
+      }
       return {
         ...base,
         linha_id: dto.linha_id,

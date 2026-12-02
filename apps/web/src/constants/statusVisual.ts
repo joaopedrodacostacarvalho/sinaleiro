@@ -4,8 +4,11 @@ export type StatusIconKey =
   | 'normal'
   | 'atencao'
   | 'paralisada'
+  | 'via_singela'
   | 'lotada'
   | 'fechada'
+  | 'saiu_estacao'
+  | 'no_recuo'
   | 'atraso'
   | 'parado'
   | 'ar_condicionado'
@@ -88,9 +91,33 @@ export const VISUAL_STATUS_LINHA: Record<StatusLinha, StatusVisualConfig> = {
     bgColor: '#fef2f2',
     borderColor: '#fca5a5',
   },
+  [StatusLinha.VIA_SINGELA]: {
+    label: 'Via singela',
+    shortLabel: 'Via singela',
+    iconKey: 'via_singela',
+    color: '#d97706',
+    bgColor: '#fffbeb',
+    borderColor: '#fcd34d',
+  },
 };
 
 export const VISUAL_STATUS_TREM: Record<StatusTrem, StatusVisualConfig> = {
+  [StatusTrem.SAIU_ESTACAO]: {
+    label: 'Acabou de sair da estação',
+    shortLabel: 'Saiu agora',
+    iconKey: 'saiu_estacao',
+    color: '#ea580c',
+    bgColor: '#fff7ed',
+    borderColor: '#fdba74',
+  },
+  [StatusTrem.NO_RECUO]: {
+    label: 'No recuo / desembarque',
+    shortLabel: 'No recuo',
+    iconKey: 'no_recuo',
+    color: '#dc2626',
+    bgColor: '#fef2f2',
+    borderColor: '#fca5a5',
+  },
   [StatusTrem.NORMAL]: {
     label: 'Normal',
     shortLabel: 'Normal',
@@ -98,6 +125,14 @@ export const VISUAL_STATUS_TREM: Record<StatusTrem, StatusVisualConfig> = {
     color: '#15803d',
     bgColor: '#f0fdf4',
     borderColor: '#86efac',
+  },
+  [StatusTrem.LOTADO]: {
+    label: 'Lotado',
+    shortLabel: 'Lotado',
+    iconKey: 'lotada',
+    color: '#c2410c',
+    bgColor: '#fff7ed',
+    borderColor: '#fdba74',
   },
   [StatusTrem.ATRASO]: {
     label: 'Atraso',
@@ -114,14 +149,6 @@ export const VISUAL_STATUS_TREM: Record<StatusTrem, StatusVisualConfig> = {
     color: '#b91c1c',
     bgColor: '#fef2f2',
     borderColor: '#fca5a5',
-  },
-  [StatusTrem.LOTADO]: {
-    label: 'Lotado',
-    shortLabel: 'Lotado',
-    iconKey: 'lotada',
-    color: '#c2410c',
-    bgColor: '#fff7ed',
-    borderColor: '#fdba74',
   },
   [StatusTrem.AR_CONDICIONADO_QUEBRADO]: {
     label: 'Ar-condicionado quebrado',

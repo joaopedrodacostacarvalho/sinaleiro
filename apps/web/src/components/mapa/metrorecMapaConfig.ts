@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import type { TrechoViaSingela } from '@sinaleiro/types';
 import type { EstacaoMapa, LinhaMapa, TremMapa } from '../../api/mapa';
 
 export const CENTRO_RECIFE: [number, number] = [-8.0631, -34.8711];
@@ -74,7 +75,7 @@ export const SIGLAS_SENTIDO_TREM: Record<string, string> = {
 };
 
 export interface ConfigVisualStatusLinha {
-  chave: 'NORMAL' | 'ATENCAO' | 'PARALISADA';
+  chave: 'NORMAL' | 'ATENCAO' | 'VIA_SINGELA' | 'PARALISADA';
   label: string;
   textoBadge: string;
   simbolo: string;
@@ -87,7 +88,7 @@ export interface ConfigVisualStatusLinha {
 }
 
 export const VISUAL_STATUS_LINHA: Record<
-  'NORMAL' | 'ATENCAO' | 'PARALISADA',
+  'NORMAL' | 'ATENCAO' | 'VIA_SINGELA' | 'PARALISADA',
   ConfigVisualStatusLinha
 > = {
   NORMAL: {
@@ -114,6 +115,18 @@ export const VISUAL_STATUS_LINHA: Record<
     badgeFg: '#ffffff',
     temAlerta: true,
   },
+  VIA_SINGELA: {
+    chave: 'VIA_SINGELA',
+    label: 'Via singela',
+    textoBadge: 'VIA SINGELA',
+    simbolo: '⇄',
+    corHalo: '#f59e0b',
+    opacidadeHalo: 0.65,
+    dashArray: '10, 8',
+    badgeBg: '#d97706',
+    badgeFg: '#ffffff',
+    temAlerta: true,
+  },
   PARALISADA: {
     chave: 'PARALISADA',
     label: 'Paralisada',
@@ -131,10 +144,39 @@ export const VISUAL_STATUS_LINHA: Record<
 export function resolverVisualStatusLinha(statusBruto: unknown): ConfigVisualStatusLinha {
   const key = String(statusBruto ?? 'NORMAL').toUpperCase();
   if (key === 'PARALISADA') return VISUAL_STATUS_LINHA.PARALISADA;
+  if (key === 'VIA_SINGELA') return VISUAL_STATUS_LINHA.VIA_SINGELA;
   if (key === 'ATENCAO' || key === 'OPERACAO_PARCIAL' || key === 'LENTA') {
     return VISUAL_STATUS_LINHA.ATENCAO;
   }
   return VISUAL_STATUS_LINHA.NORMAL;
+}
+
+export interface SubtrechoViaSingelaResolvido {
+  pontos: [number, number][];
+  estacaoDe: EstacaoMapa;
+  estacaoPara: EstacaoMapa;
+}
+
+export function extrairSubtrechoViaSingela(
+  estacoesOrdenadas: EstacaoMapa[],
+  trecho: TrechoViaSingela | null | undefined,
+): SubtrechoViaSingelaResolvido | null {
+  if (!trecho) return null;
+
+  const idxDe = estacoesOrdenadas.findIndex((e) => e.id === trecho.estacao_de_id);
+  const idxPara = estacoesOrdenadas.findIndex((e) => e.id === trecho.estacao_para_id);
+  if (idxDe === -1 || idxPara === -1 || idxDe === idxPara) return null;
+
+  const inicio = Math.min(idxDe, idxPara);
+  const fim = Math.max(idxDe, idxPara);
+  const fatia = estacoesOrdenadas.slice(inicio, fim + 1);
+  if (fatia.length < 2) return null;
+
+  return {
+    pontos: fatia.map((e) => [Number(e.latitude), Number(e.longitude)]),
+    estacaoDe: estacoesOrdenadas[idxDe],
+    estacaoPara: estacoesOrdenadas[idxPara],
+  };
 }
 
 export const BADGE_STATUS_ESTACAO: Record<
@@ -188,9 +230,27 @@ export const BADGE_STATUS_TREM: Record<
     bg: '#15803d',
     fg: '#ffffff',
   },
+  SAIU_ESTACAO: {
+    simbolo: '↗',
+    textoCurto: 'SAIU',
+    bg: '#ea580c',
+    fg: '#ffffff',
+  },
+  NO_RECUO: {
+    simbolo: '↩',
+    textoCurto: 'RECUO',
+    bg: '#dc2626',
+    fg: '#ffffff',
+  },
   ATENCAO: {
     simbolo: '!',
     textoCurto: 'LENTO',
+    bg: '#b45309',
+    fg: '#ffffff',
+  },
+  ATRASO: {
+    simbolo: '!',
+    textoCurto: 'ATRASO',
     bg: '#b45309',
     fg: '#ffffff',
   },
@@ -206,6 +266,18 @@ export const BADGE_STATUS_TREM: Record<
     bg: '#b91c1c',
     fg: '#ffffff',
   },
+  AR_CONDICIONADO_QUEBRADO: {
+    simbolo: '❄',
+    textoCurto: 'SEM A/C',
+    bg: '#0369a1',
+    fg: '#ffffff',
+  },
+  AVARIADO: {
+    simbolo: '✕',
+    textoCurto: 'AVARIA',
+    bg: '#7f1d1d',
+    fg: '#ffffff',
+  },
   AVARIA: {
     simbolo: '✕',
     textoCurto: 'AVARIA',
@@ -213,6 +285,188 @@ export const BADGE_STATUS_TREM: Record<
     fg: '#ffffff',
   },
 };
+
+export function formatarTempoRelativoTrem(
+  timestampIso?: string | Date | null,
+  agoraMs = Date.now(),
+): string {
+  if (!timestampIso) return 'agora';
+  const ts = new Date(timestampIso).getTime();
+  if (!Number.isFinite(ts)) return 'agora';
+  const diffMin = Math.max(0, Math.floor((agoraMs - ts) / 60_000));
+  if (diffMin < 1) return 'agora';
+  return `há ${diffMin} min`;
+}
+
+/**
+ * Quando o trem está em SAIU_ESTACAO, desloca suavemente o marcador
+ * ao longo do trilho em direção à próxima estação no sentido informado.
+ */
+export function calcularPosicaoTremNoTrilho(
+  trem: TremMapa,
+  estacoesOrdenadas: EstacaoMapa[],
+  todasEstacoes: EstacaoMapa[],
+  agoraMs = Date.now(),
+): [number, number] | null {
+  const estacaoBase =
+    (trem.estacao_atual_id != null
+      ? estacoesOrdenadas.find((e) => e.id === trem.estacao_atual_id) ??
+      todasEstacoes.find((e) => e.id === trem.estacao_atual_id)
+      : null) ?? null;
+
+  const latBase = isCoordValida(trem.latitude, trem.longitude)
+    ? Number(trem.latitude)
+    : estacaoBase
+      ? Number(estacaoBase.latitude)
+      : null;
+  const lngBase = isCoordValida(trem.latitude, trem.longitude)
+    ? Number(trem.longitude)
+    : estacaoBase
+      ? Number(estacaoBase.longitude)
+      : null;
+
+  if (latBase == null || lngBase == null) return null;
+
+  const statusObj =
+    trem.status_efetivo && typeof trem.status_efetivo === 'object'
+      ? (trem.status_efetivo as { status?: string; atualizado_em?: string })
+      : null;
+  const statusKey = String(
+    statusObj?.status ?? trem.status_efetivo ?? 'NORMAL',
+  ).toUpperCase();
+
+  if (statusKey !== 'SAIU_ESTACAO' || !estacaoBase || estacoesOrdenadas.length < 2) {
+    return [latBase, lngBase];
+  }
+
+  const idxAtual = estacoesOrdenadas.findIndex((e) => e.id === estacaoBase.id);
+  if (idxAtual === -1) return [latBase, lngBase];
+
+  // Ordenação padrão: índice 0 = Recife (Leste/Norte), índice N = Terminal (Oeste/Sul)
+  const sentido = String(trem.sentido ?? '').toUpperCase();
+  const indoParaRecife = sentido === 'RECIFE' || sentido === 'CURADO';
+  const idxProxima = indoParaRecife ? idxAtual - 1 : idxAtual + 1;
+  const proximaEstacao = estacoesOrdenadas[idxProxima];
+
+  if (!proximaEstacao || !isCoordValida(proximaEstacao.latitude, proximaEstacao.longitude)) {
+    return [latBase, lngBase];
+  }
+
+  const refTs = trem.ultimo_avistamento_em ?? statusObj?.atualizado_em;
+  const minDecorridos = refTs
+    ? Math.max(0.4, (agoraMs - new Date(refTs).getTime()) / 60_000)
+    : 0.5;
+  // Progresso visual entre 25% (saiu agora) e 75% (próximo da estação seguinte)
+  const progresso = Math.min(0.75, Math.max(0.25, minDecorridos / 3.5));
+
+  const latProx = Number(proximaEstacao.latitude);
+  const lngProx = Number(proximaEstacao.longitude);
+
+  return [
+    latBase + (latProx - latBase) * progresso,
+    lngBase + (lngProx - lngBase) * progresso,
+  ];
+}
+
+export function criarIconeTrem(
+  trem: TremMapa,
+  selecionado: boolean,
+  nomeEstacaoOrigem?: string | null,
+  agoraMs = Date.now(),
+): L.DivIcon {
+  const statusObj =
+    trem.status_efetivo && typeof trem.status_efetivo === 'object'
+      ? (trem.status_efetivo as { status?: string; atualizado_em?: string })
+      : null;
+  const statusKey = String(
+    statusObj?.status ?? trem.status_efetivo ?? 'NORMAL',
+  ).toUpperCase();
+  const badge = BADGE_STATUS_TREM[statusKey] ?? BADGE_STATUS_TREM.NORMAL;
+  const sentidoKey = String(trem.sentido ?? '').toUpperCase();
+  const siglaDestino = SIGLAS_SENTIDO_TREM[sentidoKey] ?? sentidoKey.slice(0, 3);
+  const escala = selecionado ? 'scale(1.1)' : 'scale(1)';
+  const prefixo = trem.id_vagao?.trim() ? `#${trem.id_vagao.trim()}` : '';
+  const tempoRelativo = formatarTempoRelativoTrem(
+    trem.ultimo_avistamento_em ?? statusObj?.atualizado_em,
+    agoraMs,
+  );
+  const siglaOrigem = nomeEstacaoOrigem ? obterSiglaEstacao(nomeEstacaoOrigem) : null;
+  const subtitulo =
+    statusKey === 'SAIU_ESTACAO' && siglaOrigem
+      ? `Saiu ${siglaOrigem} · ${tempoRelativo}`
+      : tempoRelativo;
+
+  return L.divIcon({
+    className: 'sinaleiro-train-marker',
+    iconSize: [122, 46],
+    iconAnchor: [61, 56],
+    html: `
+      <div style="
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transform: ${escala};
+        transition: transform 0.15s ease;
+        font-family: system-ui, -apple-system, sans-serif;
+      ">
+        <div style="
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+          gap: 2px;
+          padding: 4px 7px;
+          border-radius: 9px;
+          background: #0f172a;
+          border: 2px solid ${badge.bg};
+          color: #ffffff;
+          box-shadow: 0 4px 12px rgba(15, 23, 42, 0.55);
+          white-space: nowrap;
+        ">
+          <div style="display: inline-flex; align-items: center; gap: 4px;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0;">
+              <path d="M12 2c-4 0-8 .5-8 4v9.5C4 17.43 5.57 19 7.5 19L6 20.5v.5h2l2-2h4l2 2h2v-.5L16.5 19c1.93 0 3.5-1.57 3.5-3.5V6c0-3.5-4-4-8-4zM7.5 17c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm3.5-7H6V6h5v4zm5.5 7c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-7h-5V6h5v4z"/>
+            </svg>
+            ${prefixo
+        ? `<span style="font-size: 9px; font-weight: 800; color: #cbd5e1;">${prefixo}</span>`
+        : ''
+      }
+            <span style="
+              font-size: 9.5px;
+              font-weight: 800;
+              color: #f8fafc;
+              letter-spacing: 0.2px;
+            ">→${siglaDestino}</span>
+            <span style="
+              padding: 1px 4px;
+              border-radius: 4px;
+              background: ${badge.bg};
+              color: ${badge.fg};
+              font-size: 8px;
+              font-weight: 900;
+              letter-spacing: 0.3px;
+              line-height: 1.2;
+            ">${badge.simbolo} ${badge.textoCurto}</span>
+          </div>
+          <div style="
+            font-size: 8.5px;
+            font-weight: 600;
+            color: #94a3b8;
+            text-align: center;
+            line-height: 1.1;
+          ">${subtitulo}</div>
+        </div>
+        <div style="
+          width: 0;
+          height: 0;
+          border-left: 5px solid transparent;
+          border-right: 5px solid transparent;
+          border-top: 6px solid ${badge.bg};
+          margin-top: -1px;
+        "></div>
+      </div>
+    `,
+  });
+}
 
 export function resolverCorLinha(linha: LinhaMapa): string {
   if (linha.cor && linha.cor.startsWith('#')) return linha.cor;
@@ -307,8 +561,8 @@ export function criarIconeAlertaLinha(
   const nomeCurto = resolverNomeCurtoLinha(nomeLinha);
   return L.divIcon({
     className: 'sinaleiro-line-alert-marker',
-    iconSize: [164, 24],
-    iconAnchor: [82, 12],
+    iconSize: [184, 24],
+    iconAnchor: [92, 12],
     html: `
       <div style="
         display: inline-flex;
@@ -429,72 +683,6 @@ export function criarIconeEstacao(
               ">${badge.textoCurto}</span>`
         : ''
       }
-      </div>
-    `,
-  });
-}
-
-export function criarIconeTrem(trem: TremMapa, selecionado: boolean): L.DivIcon {
-  const statusKey = String(trem.status_efetivo ?? 'NORMAL').toUpperCase();
-  const badge = BADGE_STATUS_TREM[statusKey] ?? BADGE_STATUS_TREM.NORMAL;
-  const sentidoKey = String(trem.sentido ?? '').toUpperCase();
-  const siglaDestino = SIGLAS_SENTIDO_TREM[sentidoKey] ?? sentidoKey.slice(0, 3);
-  const escala = selecionado ? 'scale(1.12)' : 'scale(1)';
-
-  return L.divIcon({
-    className: 'sinaleiro-train-marker',
-    iconSize: [96, 36],
-    iconAnchor: [48, 52],
-    html: `
-      <div style="
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        transform: ${escala};
-        transition: transform 0.15s ease;
-        font-family: system-ui, -apple-system, sans-serif;
-      ">
-        <div style="
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-          height: 26px;
-          padding: 0 7px;
-          border-radius: 8px;
-          background: #0f172a;
-          border: 2px solid ${badge.bg};
-          color: #ffffff;
-          box-shadow: 0 4px 10px rgba(15, 23, 42, 0.55);
-          white-space: nowrap;
-        ">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0;">
-            <path d="M12 2c-4 0-8 .5-8 4v9.5C4 17.43 5.57 19 7.5 19L6 20.5v.5h2l2-2h4l2 2h2v-.5L16.5 19c1.93 0 3.5-1.57 3.5-3.5V6c0-3.5-4-4-8-4zM7.5 17c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm3.5-7H6V6h5v4zm5.5 7c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-7h-5V6h5v4z"/>
-          </svg>
-          <span style="
-            font-size: 9.5px;
-            font-weight: 800;
-            color: #e2e8f0;
-            letter-spacing: 0.2px;
-          ">→${siglaDestino}</span>
-          <span style="
-            padding: 1px 4px;
-            border-radius: 4px;
-            background: ${badge.bg};
-            color: ${badge.fg};
-            font-size: 8.5px;
-            font-weight: 900;
-            letter-spacing: 0.3px;
-            line-height: 1.2;
-          ">${badge.simbolo} ${badge.textoCurto}</span>
-        </div>
-        <div style="
-          width: 0;
-          height: 0;
-          border-left: 5px solid transparent;
-          border-right: 5px solid transparent;
-          border-top: 6px solid ${badge.bg};
-          margin-top: -1px;
-        "></div>
       </div>
     `,
   });

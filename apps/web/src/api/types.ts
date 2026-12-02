@@ -1,10 +1,14 @@
+import { type TrechoViaSingela } from '@sinaleiro/types';
+
 import {
   StatusEstacao,
   StatusLinha,
   StatusTrem,
   TipoConfirmacao,
   TipoReporte,
+
 } from '@sinaleiro/types/enums';
+
 
 export {
   StatusEstacao,
@@ -12,6 +16,7 @@ export {
   StatusTrem,
   TipoConfirmacao,
   TipoReporte,
+  type TrechoViaSingela,
 };
 
 export interface Estacao {
@@ -40,6 +45,8 @@ export interface Reporte {
   tipo: TipoReporte;
   usuario_id: string;
   estacao_id: number | null;
+  estacao_de_id?: number | null;
+  estacao_para_id?: number | null;
   linha_id: number | null;
   trem_id: string | null;
   status_estacao: StatusEstacao | null;
@@ -54,6 +61,8 @@ export interface Reporte {
 export interface CreateReportePayload {
   tipo: TipoReporte;
   estacao_id?: number;
+  estacao_de_id?: number;
+  estacao_para_id?: number;
   linha_id?: number;
   sentido?: string;
   id_vagao?: string;

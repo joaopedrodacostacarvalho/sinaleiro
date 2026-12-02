@@ -24,6 +24,7 @@ const LEGENDA_LINHAS = [
 const LEGENDA_CONDICAO_LINHA = [
   VISUAL_STATUS_LINHA.NORMAL,
   VISUAL_STATUS_LINHA.ATENCAO,
+  VISUAL_STATUS_LINHA.VIA_SINGELA,
   VISUAL_STATUS_LINHA.PARALISADA,
 ];
 
@@ -145,7 +146,9 @@ export function LegendaMapaMetrorec() {
                           ? '3px solid #475569'
                           : cond.chave === 'ATENCAO'
                             ? '3px dashed #b45309'
-                            : '3px dotted #b91c1c',
+                            : cond.chave === 'VIA_SINGELA'
+                              ? '3px dashed #7c3aed'
+                              : '3px dotted #b91c1c',
                     }}
                   />
                 </Box>
@@ -213,17 +216,18 @@ export function LegendaMapaMetrorec() {
                 py: 0.2,
                 borderRadius: 1,
                 bgcolor: '#0f172a',
+                border: '1.5px solid #ea580c',
                 color: '#ffffff',
-                fontSize: 9.5,
+                fontSize: 9,
                 fontWeight: 800,
                 letterSpacing: 0.2,
                 flexShrink: 0,
               }}
             >
-              Trem →REC
+              #26 →REC · ↗
             </Box>
             <Typography variant="caption" sx={{ fontSize: 10, color: 'text.secondary', lineHeight: 1.2 }}>
-              Sentido e condição do trem ativo
+              Prefixo, destino, condição e tempo do trem
             </Typography>
           </Stack>
         </>

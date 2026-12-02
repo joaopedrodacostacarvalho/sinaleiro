@@ -24,11 +24,14 @@ export enum StatusEstacao {
 export enum StatusLinha {
   NORMAL = 'NORMAL',
   ATENCAO = 'ATENCAO',
+  VIA_SINGELA = 'VIA_SINGELA',
   PARALISADA = 'PARALISADA',
 }
 
 export enum StatusTrem {
   NORMAL = 'NORMAL',
+  SAIU_ESTACAO = 'SAIU_ESTACAO',
+  NO_RECUO = 'NO_RECUO',
   LOTADO = 'LOTADO',
   ATRASO = 'ATRASO',
   PARADO = 'PARADO',

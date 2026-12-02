@@ -513,6 +513,96 @@ describe('ReportesService.create()', () => {
 
       expect(tremRepo.save).not.toHaveBeenCalled();
     });
+
+    it('TREM com status SAIU_ESTACAO configura TTL estendido de 12 min (não 5 min)', async () => {
+      const antes = Date.now();
+      const autor = makeUsuario({ reputacao: 20 });
+
+      await service.create(
+        {
+          tipo: TipoReporte.TREM,
+          linha_id: 1,
+          sentido: Sentido.CAMARAGIBE,
+          estacao_id: 1,
+          id_vagao: '26',
+          status_trem: StatusTrem.SAIU_ESTACAO,
+        },
+        autor,
+      );
+
+      const chamada = reporteRepo.save.mock.calls[0][0];
+      expect(chamada.status_trem).toBe(StatusTrem.SAIU_ESTACAO);
+
+      const delta = chamada.data_hora_expiracao.getTime() - antes;
+      expect(delta).toBeGreaterThanOrEqual(12 * 60_000 - 1000);
+      expect(delta).toBeLessThanOrEqual(12 * 60_000 + 1000);
+    });
+
+    it('TREM com status NO_RECUO mantém TTL padrão de 5 min e registra estacao_atual_id', async () => {
+      const antes = Date.now();
+      const autor = makeUsuario({ reputacao: 20 });
+
+      await service.create(
+        {
+          tipo: TipoReporte.TREM,
+          linha_id: 1,
+          sentido: Sentido.JABOATAO,
+          estacao_id: 1,
+          id_vagao: '36',
+          status_trem: StatusTrem.NO_RECUO,
+        },
+        autor,
+      );
+
+      const chamada = reporteRepo.save.mock.calls[0][0];
+      expect(chamada.status_trem).toBe(StatusTrem.NO_RECUO);
+
+      const delta = chamada.data_hora_expiracao.getTime() - antes;
+      expect(delta).toBeGreaterThanOrEqual(5 * 60_000 - 1000);
+      expect(delta).toBeLessThanOrEqual(5 * 60_000 + 1000);
+
+      expect(tremRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 't-resolvido',
+          estacao_atual_id: 1,
+        }),
+      );
+    });
+
+    it('atualiza posição e ultimo_avistamento_em quando outro usuário reconfirma reporte de TREM', async () => {
+      const existente = makeReporte({
+        id: 'rep-trem-ativo',
+        tipo: TipoReporte.TREM,
+        usuario_id: 'autor-1',
+        trem_id: 't-resolvido',
+        estacao_id: 1,
+        status_trem: StatusTrem.SAIU_ESTACAO,
+        data_hora_expiracao: new Date(Date.now() + 4 * 60_000),
+      });
+      reporteRepo.findOne.mockResolvedValueOnce(existente);
+
+      await service.create(
+        {
+          tipo: TipoReporte.TREM,
+          linha_id: 1,
+          sentido: Sentido.RECIFE,
+          estacao_id: 1,
+          status_trem: StatusTrem.SAIU_ESTACAO,
+        },
+        makeUsuario({ id: 'passageiro-2', reputacao: 25 }),
+      );
+
+      expect(tremRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 't-resolvido',
+          estacao_atual_id: 1,
+        }),
+      );
+      expect(eventEmitter.emit).toHaveBeenCalledWith(
+        'mapa.atualizado',
+        expect.objectContaining({ origem: 'reporte_confirmado' }),
+      );
+    });
   });
 
   // ---- Regra 3.2.3 ----

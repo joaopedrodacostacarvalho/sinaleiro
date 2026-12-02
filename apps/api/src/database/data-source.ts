@@ -48,6 +48,7 @@ export const AppDataSource = new DataSource({
   ssl: usarSsl ? { rejectUnauthorized: false } : false,
   entities: [join(__dirname, '..', '**', '*.entity.js')],
   migrations: [join(__dirname, 'migrations', '*.js')],
+  migrationsTransactionMode: 'each',
   synchronize: false,
   logging: process.env.NODE_ENV !== 'production',
 });
