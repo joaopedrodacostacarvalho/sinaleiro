@@ -216,17 +216,18 @@ export function LegendaMapaMetrorec() {
                 py: 0.2,
                 borderRadius: 1,
                 bgcolor: '#0f172a',
+                border: '1.5px solid #ea580c',
                 color: '#ffffff',
-                fontSize: 9.5,
+                fontSize: 9,
                 fontWeight: 800,
                 letterSpacing: 0.2,
                 flexShrink: 0,
               }}
             >
-              Trem →REC
+              #26 →REC · ↗
             </Box>
             <Typography variant="caption" sx={{ fontSize: 10, color: 'text.secondary', lineHeight: 1.2 }}>
-              Sentido e condição do trem ativo
+              Prefixo, destino, condição e tempo do trem
             </Typography>
           </Stack>
         </>

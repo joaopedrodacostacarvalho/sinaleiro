@@ -15,6 +15,7 @@ import { getVisualEstacao, getVisualTrem } from '../constants/statusVisual';
 import { LegendaMapaMetrorec } from './mapa/LegendaMapaMetrorec';
 import {
   calcularPontoMedioTrilho,
+  calcularPosicaoTremNoTrilho,
   CENTRO_RECIFE,
   criarIconeAlertaLinha,
   criarIconeEstacao,
@@ -22,6 +23,7 @@ import {
   ESTACOES_INTEGRACAO_SUL,
   ESTACOES_TRONCO_CENTRO,
   extrairSubtrechoViaSingela,
+  formatarTempoRelativoTrem,
   getInfoBaldeacao,
   isCoordValida,
   LABEL_SENTIDO_CURTO,
@@ -365,43 +367,46 @@ export function MapaMetrorec({
 
               {(linha.trens ?? [])
                 .map((trem) => {
-                  if (isCoordValida(trem.latitude, trem.longitude)) {
-                    return trem;
-                  }
-                  if (trem.estacao_atual_id != null) {
-                    const estacaoRef = todasEstacoes.find(
-                      (e) => e.id === trem.estacao_atual_id,
-                    );
-                    if (
-                      estacaoRef &&
-                      isCoordValida(estacaoRef.latitude, estacaoRef.longitude)
-                    ) {
-                      return {
-                        ...trem,
-                        latitude: estacaoRef.latitude,
-                        longitude: estacaoRef.longitude,
-                      };
-                    }
-                  }
-                  return null;
+                  const posicao = calcularPosicaoTremNoTrilho(
+                    trem,
+                    estacoesParaTrecho,
+                    todasEstacoes,
+                  );
+                  if (!posicao) return null;
+                  const estacaoOrigem =
+                    trem.estacao_atual_id != null
+                      ? (todasEstacoes.find((e) => e.id === trem.estacao_atual_id) ?? null)
+                      : null;
+                  return { trem, posicao, estacaoOrigem };
                 })
-                .filter((t): t is TremMapa => t !== null)
-                .map((trem) => {
+                .filter((item): item is NonNullable<typeof item> => item !== null)
+                .map(({ trem, posicao, estacaoOrigem }) => {
                   const visualTrem = getVisualTrem(trem.status_efetivo);
                   const sentidoLabel =
                     LABEL_SENTIDO_CURTO[trem.sentido?.toUpperCase()] ?? trem.sentido;
+                  const statusObj =
+                    trem.status_efetivo && typeof trem.status_efetivo === 'object'
+                      ? (trem.status_efetivo as { atualizado_em?: string })
+                      : null;
+                  const tempoRelativo = formatarTempoRelativoTrem(
+                    trem.ultimo_avistamento_em ?? statusObj?.atualizado_em,
+                  );
 
                   return (
                     <Marker
                       key={trem.id}
-                      position={[Number(trem.latitude), Number(trem.longitude)]}
+                      position={posicao}
                       zIndexOffset={650}
-                      icon={criarIconeTrem(trem, trem.id === tremSelecionadoId)}
+                      icon={criarIconeTrem(
+                        trem,
+                        trem.id === tremSelecionadoId,
+                        estacaoOrigem?.nome,
+                      )}
                       eventHandlers={{
                         click: () => onSelectTrem(trem, linha),
                       }}
                     >
-                      <Tooltip direction="top" offset={[0, -52]}>
+                      <Tooltip direction="top" offset={[0, -56]}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                           <span
                             style={{
@@ -413,9 +418,10 @@ export function MapaMetrorec({
                             }}
                           />
                           <strong>
-                            Trem {trem.id_vagao ? `(${trem.id_vagao})` : ''} → {sentidoLabel}
+                            Metrô {trem.id_vagao ? `Nº ${trem.id_vagao}` : ''} → {sentidoLabel}
                           </strong>{' '}
                           · {visualTrem.shortLabel}
+                          {estacaoOrigem ? ` (${estacaoOrigem.nome} · ${tempoRelativo})` : ` (${tempoRelativo})`}
                         </span>
                       </Tooltip>
                     </Marker>

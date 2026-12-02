@@ -196,7 +196,7 @@ export function AbaReporteTrem({
               color={visualTremAtual.color}
             />
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-              Trem ativo {tremAlvo.id_vagao ? `(${tremAlvo.id_vagao})` : ''}:{' '}
+              Trem {tremAlvo.id_vagao ? `(${tremAlvo.id_vagao})` : ''}:{' '}
               {visualTremAtual.label}
             </Typography>
           </Stack>
