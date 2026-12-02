@@ -39,7 +39,7 @@ import { haversineMetros } from '../common/geo/haversine.js';
 import {
   assertAlvoCoerente,
   calcularConfiancaInicialComPeso,
-  calcularExpiracao,
+  calcularExpiracaoReporte,
   isDuplicata,
 } from './reportes.regras.js';
 import { estacaoAtendeLinha } from './metrorec-topologia.js';
@@ -226,7 +226,7 @@ export class ReportesService {
 
       // Regra 3.3.3 — Renovação por reconfirmação (outro usuário)
       if (existente.usuario_id !== autor.id) {
-        const novaExpiracao = calcularExpiracao(dto.tipo, agora);
+        const novaExpiracao = calcularExpiracaoReporte(dto, agora);
         const expiracaoEstendida = new Date(
           Math.max(
             new Date(existente.data_hora_expiracao).getTime(),
@@ -327,7 +327,7 @@ export class ReportesService {
       status_trem:
         dto.tipo === TipoReporte.TREM ? (dto.status_trem ?? null) : null,
       data_hora_criacao: agora,
-      data_hora_expiracao: calcularExpiracao(dto.tipo, agora),
+      data_hora_expiracao: calcularExpiracaoReporte(dto, agora),
       confianca,
       ativo: true,
       reputacao_aplicada: false,

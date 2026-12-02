@@ -7,6 +7,7 @@ import {
   TipoReporte,
 } from '@sinaleiro/types/enums';
 import { getPeso } from '../reputacao/reputacao.regras.js';
+import { CreateReporteDto } from './dto/create-reporte.dto.js';
 
 const MINUTOS_EXPIRACAO: Record<TipoReporte, number> = {
   [TipoReporte.ESTACAO]: 30,
@@ -17,6 +18,17 @@ const MINUTOS_EXPIRACAO: Record<TipoReporte, number> = {
 const JANELA_DUPLICATA_MS = 5 * 60_000;
 const RAIO_REPORTE_METROS = 2_000;
 const FATOR_CONFIANCA_SEM_GPS = 0.5;
+const TTL_TREM_SAIU_ESTACAO_MS = 12 * 60_000;
+
+export function calcularExpiracaoReporte(dto: CreateReporteDto, agora: Date): Date {
+  if (
+    dto.tipo === TipoReporte.TREM &&
+    dto.status_trem === StatusTrem.SAIU_ESTACAO
+  ) {
+    return new Date(agora.getTime() + TTL_TREM_SAIU_ESTACAO_MS);
+  }
+  return calcularExpiracao(dto.tipo, agora);
+}
 
 export function calcularExpiracao(tipo: TipoReporte, agora: Date = new Date()): Date {
   return new Date(agora.getTime() + MINUTOS_EXPIRACAO[tipo] * 60_000);

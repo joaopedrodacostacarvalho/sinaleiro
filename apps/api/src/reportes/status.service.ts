@@ -299,6 +299,9 @@ export class StatusService {
           return null;
         }
         return Object.assign({}, trem, {
+          estacao_atual_id: trem.estacao_atual_id ?? statusTrem.estacao_id,
+          ultimo_avistamento_em:
+            trem.ultimo_avistamento_em ?? statusTrem.atualizado_em,
           status_efetivo: statusTrem,
         });
       })
