@@ -1,4 +1,4 @@
-import { MigrationInterface, QueryRunner } from 'typeorm';
+import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class AddSaiuEstacaoENoRecuoTrem1780000000000
   implements MigrationInterface {
