@@ -1,3 +1,4 @@
+import type { TrechoViaSingela } from '@sinaleiro/types';
 import { apiFetch } from './client';
 import type {
   StatusEstacao,
@@ -36,6 +37,7 @@ export interface LinhaMapa {
   cor: string;
   status_efetivo: StatusLinha | string;
   confianca_efetiva?: number;
+  trecho_via_singela?: TrechoViaSingela | null;
   sentidos: string[];
   estacoes: EstacaoMapa[];
   trens: TremMapa[];
@@ -62,6 +64,7 @@ export interface PerfilPassageiro {
 interface StatusEfetivoObjeto {
   status: string;
   confianca?: number;
+  trecho_via_singela?: TrechoViaSingela | null;
 }
 
 const ESTACOES_TRONCO_CENTRO = new Set([
@@ -88,7 +91,11 @@ function isCoordValida(lat: unknown, lng: unknown): boolean {
 function extrairStatus(
   raw: unknown,
   fallback: string,
-): { status: string; confianca?: number } {
+): {
+  status: string;
+  confianca?: number;
+  trecho_via_singela?: TrechoViaSingela | null;
+} {
   if (typeof raw === 'string') {
     return { status: raw };
   }
@@ -97,6 +104,7 @@ function extrairStatus(
     return {
       status: String(obj.status ?? fallback),
       confianca: typeof obj.confianca === 'number' ? obj.confianca : undefined,
+      trecho_via_singela: obj.trecho_via_singela ?? null,
     };
   }
   return { status: fallback };
@@ -262,6 +270,8 @@ export async function fetchMapa(): Promise<MapaResponse> {
       ...linha,
       status_efetivo: statusLinha.status,
       confianca_efetiva: statusLinha.confianca ?? linha.confianca_efetiva,
+      trecho_via_singela:
+        statusLinha.trecho_via_singela ?? linha.trecho_via_singela ?? null,
       sentidos: sentidosLinha,
       estacoes: estacoesDaLinha,
       trens: trensDaLinha,

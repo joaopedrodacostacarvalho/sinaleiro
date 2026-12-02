@@ -159,4 +159,35 @@ describe('DrawerReporte — gestos, setas e confirmação', () => {
     await user.click(screen.getByRole('button', { name: /confirmar envio/i }));
     expect(props.onEnviarLinha).toHaveBeenCalledWith(StatusLinha.PARALISADA);
   });
+  it('exige seleção de trecho De/Para e confirmação antes de enviar reporte de Via singela', async () => {
+    const user = userEvent.setup();
+    const { props } = renderDrawer({ abaAtiva: 'LINHA' });
+
+    await user.click(screen.getByRole('button', { name: /via singela/i }));
+
+    const btnConfirmarTrecho = screen.getByRole('button', {
+      name: /continuar com via singela/i,
+    });
+    expect(btnConfirmarTrecho).toBeDisabled();
+
+    await user.click(screen.getByLabelText(/de \(estação inicial\)/i));
+    await user.click(screen.getByRole('option', { name: 'Recife' }));
+
+    await user.click(screen.getByLabelText(/para \(estação final\)/i));
+    await user.click(screen.getByRole('option', { name: 'Largo da Paz' }));
+
+    expect(btnConfirmarTrecho).toBeEnabled();
+    await user.click(btnConfirmarTrecho);
+
+    const dialog = screen.getByRole('dialog', { name: /confirmar reporte/i });
+    expect(dialog).toHaveTextContent(/Linha Sul/i);
+    expect(dialog).toHaveTextContent(/Via singela · De Recife para Largo da Paz/i);
+    expect(props.onEnviarLinha).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /confirmar envio/i }));
+    expect(props.onEnviarLinha).toHaveBeenCalledWith(StatusLinha.VIA_SINGELA, {
+      estacao_de_id: 10,
+      estacao_para_id: 12,
+    });
+  });
 });

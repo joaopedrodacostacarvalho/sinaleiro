@@ -27,6 +27,7 @@ import {
   TipoConfirmacao,
   TipoReporte,
   type Reporte,
+  type TrechoViaSingela,
 } from '../api/types';
 import { DrawerReporte, type AbaReporte } from '../components/DrawerReporte';
 import { FiltroLinhasBar } from '../components/FiltroLinhasBar';
@@ -279,6 +280,10 @@ export function Home() {
   const loadingReportes =
     Boolean(chaveReporteAtual) && chaveCarregando === chaveReporteAtual;
 
+  const todasEstacoes = (mapa?.linhas ?? []).flatMap((linha) =>
+    (linha.estacoes ?? []).map((est) => ({ estacao: est, linha })),
+  );
+
   function handleSelectEstacao(estacao: EstacaoMapa, linha: LinhaMapa) {
     setEstacaoIdSelecionada(estacao.id);
     setLinhaIdSelecionada(linha.id);
@@ -342,7 +347,6 @@ export function Home() {
       },
     });
   }
-
 
   function handleCentralizarGPS() {
     if (geo.coords) {
@@ -492,7 +496,7 @@ export function Home() {
     }
   }
 
-  async function enviarReporteLinha(status: StatusLinha) {
+  async function enviarReporteLinha(status: StatusLinha, trecho?: TrechoViaSingela) {
     if (!contextoAtual.linha) return;
     const linhaAlvo = contextoAtual.linha;
     setEnviandoReporte(true);
@@ -502,6 +506,7 @@ export function Home() {
         tipo: TipoReporte.LINHA,
         linha_id: linhaAlvo.id,
         status_linha: status,
+        ...(trecho ?? {}),
         latitude: geo.coords?.lat,
         longitude: geo.coords?.lng,
       });
@@ -513,11 +518,28 @@ export function Home() {
           tipo: 'LINHA',
           status,
           linha_id: linhaAlvo.id,
+          ...(trecho ?? {}),
           confianca: criado.confianca,
         },
       });
 
       setDrawerAberto(false);
+
+      const nomeLinhaCurto = formatarNomeLinhaCurto(linhaAlvo.nome);
+      const descricaoTrecho =
+        status === StatusLinha.VIA_SINGELA && trecho
+          ? (() => {
+            const nomeDe =
+              todasEstacoes.find((x) => x.estacao.id === trecho.estacao_de_id)
+                ?.estacao.nome ?? '';
+            const nomePara =
+              todasEstacoes.find((x) => x.estacao.id === trecho.estacao_para_id)
+                ?.estacao.nome ?? '';
+            return nomeDe && nomePara
+              ? ` em via singela (de ${nomeDe} para ${nomePara})`
+              : ' em via singela';
+          })()
+          : '';
 
       setSnackbar(
         criado.confianca < 15
@@ -525,12 +547,15 @@ export function Home() {
             severidade: 'info',
             mensagem:
               criado.confianca === 0
-                ? `Reporte enviado para ${formatarNomeLinhaCurto(linhaAlvo.nome)}! Como você está a mais de 2 km das estações, aguardará confirmação.`
-                : `Reporte registrado para ${formatarNomeLinhaCurto(linhaAlvo.nome)} (confiança ${criado.confianca}%).`,
+                ? `Reporte${descricaoTrecho} enviado para ${nomeLinhaCurto}! Como você está a mais de 2 km das estações, aguardará confirmação.`
+                : `Reporte${descricaoTrecho} registrado para ${nomeLinhaCurto} (confiança ${criado.confianca}%).`,
           }
           : {
             severidade: 'success',
-            mensagem: `Status da linha ${formatarNomeLinhaCurto(linhaAlvo.nome)} atualizado!`,
+            mensagem:
+              status === StatusLinha.VIA_SINGELA
+                ? `Alerta${descricaoTrecho} registrado na ${nomeLinhaCurto}!`
+                : `Status da linha ${nomeLinhaCurto} atualizado!`,
           },
       );
 
@@ -593,14 +618,10 @@ export function Home() {
     });
   }
 
-  const todasEstacoes = (mapa?.linhas ?? []).flatMap((linha) =>
-    (linha.estacoes ?? []).map((est) => ({ estacao: est, linha })),
-  );
-
   function handleSelecionarEstacaoProxima(estacaoId: number, linhaId: number) {
     const match = todasEstacoes.find((x) => x.estacao.id === estacaoId);
     if (!match) return;
-    handleSelectEstacao(match.estacao, match.linha ?? { id: linhaId } as LinhaMapa);
+    handleSelectEstacao(match.estacao, match.linha ?? ({ id: linhaId } as LinhaMapa));
   }
 
   return (
@@ -859,7 +880,7 @@ export function Home() {
         }}
         onEnviarEstacao={(st) => void enviarReporteEstacao(st)}
         onEnviarTrem={(st) => void enviarReporteTrem(st)}
-        onEnviarLinha={(st) => void enviarReporteLinha(st)}
+        onEnviarLinha={(st, trecho) => void enviarReporteLinha(st, trecho)}
         onConfirmarReporte={(id, tipo) => void handleConfirmacao(id, tipo)}
       />
 

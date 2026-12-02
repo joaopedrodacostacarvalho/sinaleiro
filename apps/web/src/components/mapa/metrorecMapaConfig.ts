@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import type { TrechoViaSingela } from '@sinaleiro/types';
 import type { EstacaoMapa, LinhaMapa, TremMapa } from '../../api/mapa';
 
 export const CENTRO_RECIFE: [number, number] = [-8.0631, -34.8711];
@@ -74,7 +75,7 @@ export const SIGLAS_SENTIDO_TREM: Record<string, string> = {
 };
 
 export interface ConfigVisualStatusLinha {
-  chave: 'NORMAL' | 'ATENCAO' | 'PARALISADA';
+  chave: 'NORMAL' | 'ATENCAO' | 'VIA_SINGELA' | 'PARALISADA';
   label: string;
   textoBadge: string;
   simbolo: string;
@@ -87,7 +88,7 @@ export interface ConfigVisualStatusLinha {
 }
 
 export const VISUAL_STATUS_LINHA: Record<
-  'NORMAL' | 'ATENCAO' | 'PARALISADA',
+  'NORMAL' | 'ATENCAO' | 'VIA_SINGELA' | 'PARALISADA',
   ConfigVisualStatusLinha
 > = {
   NORMAL: {
@@ -114,6 +115,18 @@ export const VISUAL_STATUS_LINHA: Record<
     badgeFg: '#ffffff',
     temAlerta: true,
   },
+  VIA_SINGELA: {
+    chave: 'VIA_SINGELA',
+    label: 'Via singela',
+    textoBadge: 'VIA SINGELA',
+    simbolo: '⇄',
+    corHalo: '#f59e0b',
+    opacidadeHalo: 0.65,
+    dashArray: '10, 8',
+    badgeBg: '#d97706',
+    badgeFg: '#ffffff',
+    temAlerta: true,
+  },
   PARALISADA: {
     chave: 'PARALISADA',
     label: 'Paralisada',
@@ -131,10 +144,39 @@ export const VISUAL_STATUS_LINHA: Record<
 export function resolverVisualStatusLinha(statusBruto: unknown): ConfigVisualStatusLinha {
   const key = String(statusBruto ?? 'NORMAL').toUpperCase();
   if (key === 'PARALISADA') return VISUAL_STATUS_LINHA.PARALISADA;
+  if (key === 'VIA_SINGELA') return VISUAL_STATUS_LINHA.VIA_SINGELA;
   if (key === 'ATENCAO' || key === 'OPERACAO_PARCIAL' || key === 'LENTA') {
     return VISUAL_STATUS_LINHA.ATENCAO;
   }
   return VISUAL_STATUS_LINHA.NORMAL;
+}
+
+export interface SubtrechoViaSingelaResolvido {
+  pontos: [number, number][];
+  estacaoDe: EstacaoMapa;
+  estacaoPara: EstacaoMapa;
+}
+
+export function extrairSubtrechoViaSingela(
+  estacoesOrdenadas: EstacaoMapa[],
+  trecho: TrechoViaSingela | null | undefined,
+): SubtrechoViaSingelaResolvido | null {
+  if (!trecho) return null;
+
+  const idxDe = estacoesOrdenadas.findIndex((e) => e.id === trecho.estacao_de_id);
+  const idxPara = estacoesOrdenadas.findIndex((e) => e.id === trecho.estacao_para_id);
+  if (idxDe === -1 || idxPara === -1 || idxDe === idxPara) return null;
+
+  const inicio = Math.min(idxDe, idxPara);
+  const fim = Math.max(idxDe, idxPara);
+  const fatia = estacoesOrdenadas.slice(inicio, fim + 1);
+  if (fatia.length < 2) return null;
+
+  return {
+    pontos: fatia.map((e) => [Number(e.latitude), Number(e.longitude)]),
+    estacaoDe: estacoesOrdenadas[idxDe],
+    estacaoPara: estacoesOrdenadas[idxPara],
+  };
 }
 
 export const BADGE_STATUS_ESTACAO: Record<
@@ -307,8 +349,8 @@ export function criarIconeAlertaLinha(
   const nomeCurto = resolverNomeCurtoLinha(nomeLinha);
   return L.divIcon({
     className: 'sinaleiro-line-alert-marker',
-    iconSize: [164, 24],
-    iconAnchor: [82, 12],
+    iconSize: [184, 24],
+    iconAnchor: [92, 12],
     html: `
       <div style="
         display: inline-flex;

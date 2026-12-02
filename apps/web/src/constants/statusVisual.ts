@@ -4,6 +4,7 @@ export type StatusIconKey =
   | 'normal'
   | 'atencao'
   | 'paralisada'
+  | 'via_singela'
   | 'lotada'
   | 'fechada'
   | 'atraso'
@@ -87,6 +88,14 @@ export const VISUAL_STATUS_LINHA: Record<StatusLinha, StatusVisualConfig> = {
     color: '#b91c1c',
     bgColor: '#fef2f2',
     borderColor: '#fca5a5',
+  },
+  [StatusLinha.VIA_SINGELA]: {
+    label: 'Via singela',
+    shortLabel: 'Via singela',
+    iconKey: 'via_singela',
+    color: '#d97706',
+    bgColor: '#fffbeb',
+    borderColor: '#fcd34d',
   },
 };
 

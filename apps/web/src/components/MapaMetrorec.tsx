@@ -21,6 +21,7 @@ import {
   criarIconeTrem,
   ESTACOES_INTEGRACAO_SUL,
   ESTACOES_TRONCO_CENTRO,
+  extrairSubtrechoViaSingela,
   getInfoBaldeacao,
   isCoordValida,
   LABEL_SENTIDO_CURTO,
@@ -145,6 +146,27 @@ export function MapaMetrorec({
 
           const lower = linha.nome.toLowerCase();
 
+          // Estações completas da linha (incluindo tronco compartilhado) para localizar trechos De/Para
+          const estacoesParaTrecho = (() => {
+            const mapaIds = new Map<number, EstacaoMapa>();
+            for (const e of estacoesOrdenadas) mapaIds.set(e.id, e);
+            if (lower.includes('jaboatão') || lower.includes('jaboatao')) {
+              for (const e of todasEstacoes) {
+                if (ESTACOES_TRONCO_CENTRO.has(e.nome) && isCoordValida(e.latitude, e.longitude)) {
+                  mapaIds.set(e.id, e);
+                }
+              }
+            }
+            if (lower.includes('sul')) {
+              for (const e of todasEstacoes) {
+                if (ESTACOES_INTEGRACAO_SUL.has(e.nome) && isCoordValida(e.latitude, e.longitude)) {
+                  mapaIds.set(e.id, e);
+                }
+              }
+            }
+            return ordenarEstacoesTrilho(Array.from(mapaIds.values()), linha.nome);
+          })();
+
           // Liga Linha Sul diretamente a Joana Bezerra quando exibindo todas as linhas
           if (
             lower.includes('sul') &&
@@ -199,21 +221,38 @@ export function MapaMetrorec({
 
           const corTrilho = resolverCorLinha(linha);
           const visualLinha = resolverVisualStatusLinha(linha.status_efetivo);
+
+          const subtrechoViaSingela =
+            visualLinha.chave === 'VIA_SINGELA'
+              ? extrairSubtrechoViaSingela(
+                estacoesParaTrecho,
+                linha.trecho_via_singela,
+              )
+              : null;
+
+          const pontosAlerta = subtrechoViaSingela?.pontos ?? pontosLinha;
           const pontoMedioAlerta = visualLinha.temAlerta
-            ? calcularPontoMedioTrilho(pontosLinha)
+            ? calcularPontoMedioTrilho(pontosAlerta)
             : null;
+
+          const descricaoTrechoTooltip = subtrechoViaSingela
+            ? ` (De ${subtrechoViaSingela.estacaoDe.nome} para ${subtrechoViaSingela.estacaoPara.nome})`
+            : '';
 
           return (
             <div key={linha.id}>
               {pontosLinha.length > 1 && (
                 <>
+                  {/* Base branca de contraste para a linha inteira */}
                   <Polyline
                     positions={pontosLinha}
                     pathOptions={{ color: '#ffffff', weight: 9, opacity: 0.95 }}
                   />
+
+                  {/* Halo de alerta: apenas no subtrecho De->Para quando houver trecho de via singela, ou na linha inteira */}
                   {visualLinha.temAlerta && (
                     <Polyline
-                      positions={pontosLinha}
+                      positions={pontosAlerta}
                       pathOptions={{
                         color: visualLinha.corHalo,
                         weight: 14,
@@ -221,13 +260,15 @@ export function MapaMetrorec({
                       }}
                     />
                   )}
+
+                  {/* Linha principal: contínua no trecho normal quando via singela tem subtrecho específico */}
                   <Polyline
                     positions={pontosLinha}
                     pathOptions={{
                       color: corTrilho,
                       weight: 5,
                       opacity: visualLinha.chave === 'PARALISADA' ? 0.72 : 0.95,
-                      dashArray: visualLinha.dashArray,
+                      dashArray: subtrechoViaSingela ? undefined : visualLinha.dashArray,
                     }}
                   >
                     <Tooltip sticky direction="top">
@@ -242,9 +283,39 @@ export function MapaMetrorec({
                           }}
                         />
                         <strong>{linha.nome}</strong> · {visualLinha.label}
+                        {descricaoTrechoTooltip}
                       </span>
                     </Tooltip>
                   </Polyline>
+
+                  {/* Sobreposição tracejada exclusiva no trecho De -> Para em via singela */}
+                  {subtrechoViaSingela && (
+                    <Polyline
+                      positions={subtrechoViaSingela.pontos}
+                      pathOptions={{
+                        color: '#ffffff',
+                        weight: 5,
+                        opacity: 0.95,
+                        dashArray: visualLinha.dashArray,
+                      }}
+                    >
+                      <Tooltip sticky direction="top">
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <span
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: '50%',
+                              background: visualLinha.badgeBg,
+                              display: 'inline-block',
+                            }}
+                          />
+                          <strong>{linha.nome}</strong> · Via singela
+                          {descricaoTrechoTooltip}
+                        </span>
+                      </Tooltip>
+                    </Polyline>
+                  )}
 
                   {pontoMedioAlerta && (
                     <Marker

@@ -24,6 +24,7 @@ const LEGENDA_LINHAS = [
 const LEGENDA_CONDICAO_LINHA = [
   VISUAL_STATUS_LINHA.NORMAL,
   VISUAL_STATUS_LINHA.ATENCAO,
+  VISUAL_STATUS_LINHA.VIA_SINGELA,
   VISUAL_STATUS_LINHA.PARALISADA,
 ];
 
@@ -145,7 +146,9 @@ export function LegendaMapaMetrorec() {
                           ? '3px solid #475569'
                           : cond.chave === 'ATENCAO'
                             ? '3px dashed #b45309'
-                            : '3px dotted #b91c1c',
+                            : cond.chave === 'VIA_SINGELA'
+                              ? '3px dashed #7c3aed'
+                              : '3px dotted #b91c1c',
                     }}
                   />
                 </Box>
