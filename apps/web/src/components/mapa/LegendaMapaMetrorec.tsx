@@ -48,7 +48,7 @@ export function LegendaMapaMetrorec() {
       sx={{
         position: 'absolute',
         left: 12,
-        bottom: { xs: 84, sm: 20 },
+        bottom: { xs: 24, md: 20 },
         zIndex: 1000,
         px: 1.5,
         py: mostrarCompleta ? 1 : 0.5,
