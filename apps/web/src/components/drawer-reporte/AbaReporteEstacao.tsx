@@ -2,51 +2,38 @@ import {
   Alert,
   Box,
   Button,
-  Divider,
   Stack,
   Typography,
 } from '@mui/material';
 import type { EstacaoMapa } from '../../api/mapa';
-import {
-  StatusEstacao,
-  TipoConfirmacao,
-  type Reporte,
-} from '../../api/types';
+import { StatusEstacao } from '../../api/types';
 import {
   getVisualEstacao,
   VISUAL_STATUS_ESTACAO,
 } from '../../constants/statusVisual';
-import { ListaReportesAtivos } from '../ListaReportesAtivos';
 import { StatusIcon } from '../StatusIcon';
+import {
+  getCondicaoButtonSx,
+  getStatusCardSx,
+  statusCardOverlineSx,
+} from './drawerReporte.styles';
 
 interface AbaReporteEstacaoProps {
   estacaoAtual: EstacaoMapa | null;
-  reportesAtivos: Reporte[];
-  loadingReportes: boolean;
   enviandoReporte: boolean;
-  usuarioAtualId?: string;
-  votandoId: string | null;
-  agoraMs: number;
   onSolicitarConfirmacao: (
     tituloAlvo: string,
     rotuloStatus: string,
     acaoConfirmada: () => void,
   ) => void;
   onEnviarEstacao: (status: StatusEstacao) => void;
-  onConfirmarReporte: (reporteId: string, tipo: TipoConfirmacao) => void;
 }
 
 export function AbaReporteEstacao({
   estacaoAtual,
-  reportesAtivos,
-  loadingReportes,
   enviandoReporte,
-  usuarioAtualId,
-  votandoId,
-  agoraMs,
   onSolicitarConfirmacao,
   onEnviarEstacao,
-  onConfirmarReporte,
 }: AbaReporteEstacaoProps) {
   const visualEstacaoAtual = estacaoAtual
     ? getVisualEstacao(estacaoAtual.status_efetivo)
@@ -62,27 +49,8 @@ export function AbaReporteEstacao({
 
   return (
     <Stack spacing={2}>
-      <Box
-        sx={{
-          px: 1.5,
-          py: 1.25,
-          borderRadius: 2,
-          bgcolor: 'grey.100',
-          borderLeft: '4px solid',
-          borderColor: visualEstacaoAtual.color,
-        }}
-      >
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{
-            display: 'block',
-            fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: 0.4,
-            fontSize: 10.5,
-          }}
-        >
+      <Box sx={getStatusCardSx(visualEstacaoAtual.color)}>
+        <Typography variant="caption" color="text.secondary" sx={statusCardOverlineSx}>
           Situação atual da estação
         </Typography>
         <Stack direction="row" sx={{ alignItems: 'center', mt: 0.25 }} spacing={1}>
@@ -122,40 +90,13 @@ export function AbaReporteEstacao({
                   onEnviarEstacao(status),
                 )
               }
-              sx={{
-                justifyContent: 'flex-start',
-                py: 1.2,
-                borderColor: cfg.borderColor,
-                color: '#111827',
-                fontWeight: 600,
-                '&:hover': {
-                  bgcolor: cfg.bgColor,
-                  borderColor: cfg.color,
-                },
-              }}
+              sx={getCondicaoButtonSx(cfg)}
             >
               {cfg.label}
             </Button>
           );
         })}
       </Stack>
-
-      <Divider />
-
-      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-        Reportes ativos (valide com seu voto)
-      </Typography>
-
-      <ListaReportesAtivos
-        tipo="ESTACAO"
-        reportes={reportesAtivos}
-        loading={loadingReportes}
-        usuarioAtualId={usuarioAtualId}
-        votandoId={votandoId}
-        agoraMs={agoraMs}
-        mensagemVazio="Nenhum reporte recente para esta estação."
-        onConfirmar={onConfirmarReporte}
-      />
     </Stack>
   );
 }
