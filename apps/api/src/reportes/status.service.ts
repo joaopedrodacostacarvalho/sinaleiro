@@ -14,7 +14,7 @@ import { Estacao } from '../estacoes/entities/estacao.entity.js';
 import { Linha } from '../linhas/entities/linha.entity.js';
 import { Trem } from '../trens/entities/trem.entity.js';
 import { CacheService } from '../common/cache/cache.service.js';
-import { resolverSentidosEstacao } from './metrorec-topologia.js';
+import { estacaoAtendeLinha, resolverSentidosEstacao } from './metrorec-topologia.js';
 import { TrechoViaSingela } from '@sinaleiro/types';
 
 export interface StatusEstacaoResultado {
@@ -33,6 +33,29 @@ export interface StatusTremResultado {
   confianca: number;
   estacao_id: number | null;
   atualizado_em: Date;
+}
+
+export interface MapaGeralResultado {
+  atualizado_em: Date;
+  linhas: Array<
+    Linha & {
+      sentidos: Sentido[];
+      status_efetivo: StatusLinhaResultado;
+    }
+  >;
+  estacoes: Array<
+    Estacao & {
+      sentidos_disponiveis: Sentido[];
+      status_efetivo: StatusEstacaoResultado;
+    }
+  >;
+  trens: Array<
+    Trem & {
+      estacao_atual_id: number | null;
+      ultimo_avistamento_em: Date | null;
+      status_efetivo: StatusTremResultado;
+    }
+  >;
 }
 
 type CacheTremEntrada = StatusTremResultado | { vazio: true };
@@ -128,9 +151,17 @@ export class StatusService {
     }
 
     // 2. Derivação a partir das estações da linha (Regras 5.2 e 5.2.1)
-    const estacoes = await this.estacaoRepo.find({
-      where: { linha_id: linhaId },
-    });
+    const linhaAlvo = this.linhaRepo
+      ? await this.linhaRepo.findOne({ where: { id: linhaId } })
+      : null;
+
+    const estacoes = linhaAlvo
+      ? (await this.estacaoRepo.find()).filter((e) =>
+        estacaoAtendeLinha(e, linhaAlvo),
+      )
+      : await this.estacaoRepo.find({
+        where: { linha_id: linhaId },
+      });
 
     const reportesEstacoes =
       estacoes.length > 0
@@ -191,9 +222,9 @@ export class StatusService {
     return resultado;
   }
 
-  async getMapa() {
+  async getMapa(): Promise<MapaGeralResultado> {
     const cacheKey = 'mapa:geral';
-    const cached = await this.cache.get(cacheKey);
+    const cached = await this.cache.get<MapaGeralResultado>(cacheKey);
     if (cached) return cached;
 
     const agora = new Date();
@@ -279,7 +310,7 @@ export class StatusService {
       }
 
       const estacoesDaLinha = estacoes
-        .filter((e) => e.linha_id === linha.id)
+        .filter((e) => estacaoAtendeLinha(e, linha))
         .flatMap((e) => porEstacao.get(e.id) ?? []);
 
       return Object.assign({}, linha, {
@@ -338,8 +369,22 @@ export class StatusService {
       const estacao = await this.estacaoRepo.findOne({
         where: { id: alvo.estacao_id },
       });
-      if (estacao?.linha_id != null) {
-        await this.cache.del(`status:linha:${estacao.linha_id}`);
+      if (estacao) {
+        const linhasAfetadas = new Set<number>();
+        if (estacao.linha_id != null) {
+          linhasAfetadas.add(estacao.linha_id);
+        }
+        if (this.linhaRepo) {
+          const todasLinhas = await this.linhaRepo.find();
+          for (const linha of todasLinhas) {
+            if (estacaoAtendeLinha(estacao, linha)) {
+              linhasAfetadas.add(linha.id);
+            }
+          }
+        }
+        for (const linhaId of linhasAfetadas) {
+          await this.cache.del(`status:linha:${linhaId}`);
+        }
       }
     }
 

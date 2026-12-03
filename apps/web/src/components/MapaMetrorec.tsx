@@ -1,552 +1,533 @@
 import { memo, useEffect, useRef } from 'react';
 import {
-	CircleMarker,
-	MapContainer,
-	Marker,
-	Polyline,
-	Popup,
-	TileLayer,
-	Tooltip,
-	useMap,
+  CircleMarker,
+  MapContainer,
+  Marker,
+  Polyline,
+  Popup,
+  TileLayer,
+  Tooltip,
+  useMap,
 } from 'react-leaflet';
 import { Box } from '@mui/material';
 import type { EstacaoMapa, LinhaMapa, TremMapa } from '../api/mapa';
 import { getVisualEstacao, getVisualTrem } from '../constants/statusVisual';
 import { LegendaMapaMetrorec } from './mapa/LegendaMapaMetrorec';
 import {
-	calcularPontoMedioTrilho,
-	calcularPosicaoTremNoTrilho,
-	CENTRO_RECIFE,
-	criarIconeAlertaLinha,
-	criarIconeEstacao,
-	criarIconeTrem,
-	ESTACOES_INTEGRACAO_SUL,
-	ESTACOES_TRONCO_CENTRO,
-	extrairSubtrechoViaSingela,
-	formatarTempoRelativoTrem,
-	getInfoBaldeacao,
-	isCoordValida,
-	LABEL_SENTIDO_CURTO,
-	ordenarEstacoesTrilho,
-	resolverCorLinha,
-	resolverVisualStatusLinha,
+  calcularPontoMedioTrilho,
+  calcularPosicaoTremNoTrilho,
+  CENTRO_RECIFE,
+  criarIconeAlertaLinha,
+  criarIconeEstacao,
+  criarIconeTrem,
+  extrairSubtrechoViaSingela,
+  formatarTempoRelativoTrem,
+  getInfoBaldeacao,
+  isCoordValida,
+  LABEL_SENTIDO_CURTO,
+  ordenarEstacoesTrilho,
+  pertenceAoPercursoLinha,
+  resolverCorLinha,
+  resolverVisualStatusLinha,
 } from './mapa/metrorecMapaConfig';
 
 type DivIconInstance = ReturnType<typeof criarIconeEstacao>;
 const cacheIcones = new Map<string, DivIconInstance>();
 
 function obterIconeCacheado(
-	chave: string,
-	factory: () => DivIconInstance,
+  chave: string,
+  factory: () => DivIconInstance,
 ): DivIconInstance {
-	const existente = cacheIcones.get(chave);
-	if (existente) return existente;
+  const existente = cacheIcones.get(chave);
+  if (existente) return existente;
 
-	const criado = factory();
-	if (cacheIcones.size > 300) {
-		cacheIcones.clear();
-	}
-	cacheIcones.set(chave, criado);
-	return criado;
+  const criado = factory();
+  if (cacheIcones.size > 300) {
+    cacheIcones.clear();
+  }
+  cacheIcones.set(chave, criado);
+  return criado;
 }
 
 const PATH_BASE_BRANCA = { color: '#ffffff', weight: 9, opacity: 0.95 };
 const PATH_USER_COORDS = {
-	color: '#2563eb',
-	fillColor: '#3b82f6',
-	fillOpacity: 0.9,
-	weight: 3,
+  color: '#2563eb',
+  fillColor: '#3b82f6',
+  fillOpacity: 0.9,
+  weight: 3,
 };
 
 function ControladorCamera({
-	centro,
-	focoTrigger = 0,
+  centro,
+  focoTrigger = 0,
 }: {
-	centro: [number, number] | null;
-	focoTrigger?: number;
+  centro: [number, number] | null;
+  focoTrigger?: number;
 }) {
-	const map = useMap();
-	const ultimoDestinoRef = useRef<string | null>(null);
+  const map = useMap();
+  const ultimoDestinoRef = useRef<string | null>(null);
 
-	useEffect(() => {
-		if (!centro || !isCoordValida(centro[0], centro[1])) return;
+  useEffect(() => {
+    if (!centro || !isCoordValida(centro[0], centro[1])) return;
 
-		const chave = `${centro[0].toFixed(6)},${centro[1].toFixed(6)}|${focoTrigger}`;
-		if (ultimoDestinoRef.current === chave) return;
+    const chave = `${centro[0].toFixed(6)},${centro[1].toFixed(6)}|${focoTrigger}`;
+    if (ultimoDestinoRef.current === chave) return;
 
-		ultimoDestinoRef.current = chave;
-		const atual = map.getCenter();
-		const jaNoAlvo =
-			Math.abs(atual.lat - centro[0]) < 0.0001 &&
-			Math.abs(atual.lng - centro[1]) < 0.0001 &&
-			map.getZoom() === 14;
+    ultimoDestinoRef.current = chave;
+    const atual = map.getCenter();
+    const jaNoAlvo =
+      Math.abs(atual.lat - centro[0]) < 0.0001 &&
+      Math.abs(atual.lng - centro[1]) < 0.0001 &&
+      map.getZoom() === 14;
 
-		if (!jaNoAlvo) {
-			map.flyTo(centro, 14, { duration: 0.6 });
-		}
-	}, [centro, focoTrigger, map]);
+    if (!jaNoAlvo) {
+      map.flyTo(centro, 14, { duration: 0.6 });
+    }
+  }, [centro, focoTrigger, map]);
 
-	return null;
+  return null;
 }
 
 interface MapaMetrorecProps {
-	linhas: LinhaMapa[];
-	linhaFiltroId: number | null;
-	estacaoSelecionadaId: number | null;
-	tremSelecionadoId?: string | null;
-	userCoords: { lat: number; lng: number } | null;
-	centroFoco: [number, number] | null;
-	focoTrigger?: number;
-	onSelectEstacao: (estacao: EstacaoMapa, linha: LinhaMapa) => void;
-	onSelectTrem: (trem: TremMapa, linha: LinhaMapa) => void;
+  linhas: LinhaMapa[];
+  linhaFiltroId: number | null;
+  estacaoSelecionadaId: number | null;
+  tremSelecionadoId?: string | null;
+  userCoords: { lat: number; lng: number } | null;
+  centroFoco: [number, number] | null;
+  focoTrigger?: number;
+  onSelectEstacao: (estacao: EstacaoMapa, linha: LinhaMapa) => void;
+  onSelectTrem: (trem: TremMapa, linha: LinhaMapa) => void;
 }
 
 export const MapaMetrorec = memo(function MapaMetrorec({
-	linhas,
-	linhaFiltroId,
-	estacaoSelecionadaId,
-	tremSelecionadoId = null,
-	userCoords,
-	centroFoco,
-	focoTrigger = 0,
-	onSelectEstacao,
-	onSelectTrem,
+  linhas,
+  linhaFiltroId,
+  estacaoSelecionadaId,
+  tremSelecionadoId = null,
+  userCoords,
+  centroFoco,
+  focoTrigger = 0,
+  onSelectEstacao,
+  onSelectTrem,
 }: MapaMetrorecProps) {
-	const linhasVisiveis = (
-		linhaFiltroId ? linhas.filter((l) => l.id === linhaFiltroId) : linhas
-	).filter(Boolean);
+  const linhasVisiveis = (
+    linhaFiltroId ? linhas.filter((l) => l.id === linhaFiltroId) : linhas
+  ).filter(Boolean);
 
-	const todasEstacoes = linhas.flatMap((l) => l.estacoes ?? []);
-	const estacaoJoanaBezerra = todasEstacoes.find((e) =>
-		e.nome.toLowerCase().includes('joana bezerra'),
-	);
-	const estacaoCoqueiral = todasEstacoes.find((e) =>
-		e.nome.toLowerCase().includes('coqueiral'),
-	);
-	const estacaoCurado = todasEstacoes.find(
-		(e) => e.nome.trim().toLowerCase() === 'curado',
-	);
-	const estacaoCajueiroSeco = todasEstacoes.find((e) =>
-		e.nome.toLowerCase().includes('cajueiro seco'),
-	);
+  const todasEstacoes = linhas.flatMap((l) => l.estacoes ?? []);
+  const estacaoJoanaBezerra = todasEstacoes.find((e) =>
+    e.nome.toLowerCase().includes('joana bezerra'),
+  );
+  const estacaoCoqueiral = todasEstacoes.find((e) =>
+    e.nome.toLowerCase().includes('coqueiral'),
+  );
+  const estacaoCurado = todasEstacoes.find(
+    (e) => e.nome.trim().toLowerCase() === 'curado',
+  );
+  const estacaoCajueiroSeco = todasEstacoes.find((e) =>
+    e.nome.toLowerCase().includes('cajueiro seco'),
+  );
 
-	const estacoesCompartilhadasFiltro: EstacaoMapa[] = (() => {
-		if (!linhaFiltroId || linhasVisiveis.length !== 1) return [];
-		const linhaFiltrada = linhasVisiveis[0];
-		const lower = linhaFiltrada.nome.toLowerCase();
-		const idsJaNaLinha = new Set((linhaFiltrada.estacoes ?? []).map((e) => e.id));
+  const estacoesCompartilhadasFiltro: EstacaoMapa[] = (() => {
+    if (!linhaFiltroId || linhasVisiveis.length !== 1) return [];
+    const linhaFiltrada = linhasVisiveis[0];
+    const idsJaNaLinha = new Set((linhaFiltrada.estacoes ?? []).map((e) => e.id));
 
-		if (lower.includes('jaboatão') || lower.includes('jaboatao')) {
-			return todasEstacoes.filter(
-				(e) => ESTACOES_TRONCO_CENTRO.has(e.nome) && !idsJaNaLinha.has(e.id),
-			);
-		}
-		if (lower.includes('sul')) {
-			return todasEstacoes.filter(
-				(e) => ESTACOES_INTEGRACAO_SUL.has(e.nome) && !idsJaNaLinha.has(e.id),
-			);
-		}
-		if (
-			lower.includes('cabo') &&
-			estacaoCajueiroSeco &&
-			!idsJaNaLinha.has(estacaoCajueiroSeco.id)
-		) {
-			return [estacaoCajueiroSeco];
-		}
-		if (
-			lower.includes('curado') &&
-			estacaoCurado &&
-			!idsJaNaLinha.has(estacaoCurado.id)
-		) {
-			return [estacaoCurado];
-		}
-		return [];
-	})();
+    return todasEstacoes.filter(
+      (e) =>
+        !idsJaNaLinha.has(e.id) &&
+        pertenceAoPercursoLinha(e, linhaFiltrada.nome),
+    );
+  })();
 
-	return (
-		<Box sx={{ position: 'relative', width: '100%', height: '100%' }}>
-			<MapContainer
-				center={CENTRO_RECIFE}
-				zoom={12}
-				style={{ width: '100%', height: '100%' }}
-				zoomControl={false}
-			>
-				<TileLayer
-					attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-					url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-				/>
+  return (
+    <Box sx={{ position: 'relative', width: '100%', height: '100%' }}>
+      <MapContainer
+        center={CENTRO_RECIFE}
+        zoom={12}
+        style={{ width: '100%', height: '100%' }}
+        zoomControl={false}
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
 
-				<ControladorCamera centro={centroFoco} focoTrigger={focoTrigger} />
+        <ControladorCamera centro={centroFoco} focoTrigger={focoTrigger} />
 
-				{userCoords && isCoordValida(userCoords.lat, userCoords.lng) && (
-					<CircleMarker
-						center={[userCoords.lat, userCoords.lng]}
-						radius={8}
-						pathOptions={PATH_USER_COORDS}
-					>
-						<Popup>Sua localização atual</Popup>
-					</CircleMarker>
-				)}
+        {userCoords && isCoordValida(userCoords.lat, userCoords.lng) && (
+          <CircleMarker
+            center={[userCoords.lat, userCoords.lng]}
+            radius={8}
+            pathOptions={PATH_USER_COORDS}
+          >
+            <Popup>Sua localização atual</Popup>
+          </CircleMarker>
+        )}
 
-				{linhasVisiveis.map((linha) => {
-					const estacoesBase = [
-						...(linha.estacoes ?? []),
-						...estacoesCompartilhadasFiltro,
-					].filter((e) => isCoordValida(e.latitude, e.longitude));
-					const estacoesOrdenadas = ordenarEstacoesTrilho(
-						estacoesBase,
-						linha.nome,
-					);
+        {linhasVisiveis.map((linha) => {
+          const estacoesBase = [
+            ...(linha.estacoes ?? []),
+            ...estacoesCompartilhadasFiltro,
+          ].filter((e) => isCoordValida(e.latitude, e.longitude));
+          const estacoesOrdenadas = ordenarEstacoesTrilho(
+            estacoesBase,
+            linha.nome,
+          );
 
-					const pontosLinha: [number, number][] = estacoesOrdenadas.map((e) => [
-						Number(e.latitude),
-						Number(e.longitude),
-					]);
+          const pontosLinha: [number, number][] = estacoesOrdenadas.map((e) => [
+            Number(e.latitude),
+            Number(e.longitude),
+          ]);
 
-					const lower = linha.nome.toLowerCase();
+          const lower = linha.nome.toLowerCase();
 
-					const estacoesParaTrecho = (() => {
-						const mapaIds = new Map<number, EstacaoMapa>();
-						for (const e of estacoesOrdenadas) mapaIds.set(e.id, e);
-						if (lower.includes('jaboatão') || lower.includes('jaboatao')) {
-							for (const e of todasEstacoes) {
-								if (
-									ESTACOES_TRONCO_CENTRO.has(e.nome) &&
-									isCoordValida(e.latitude, e.longitude)
-								) {
-									mapaIds.set(e.id, e);
-								}
-							}
-						}
-						if (lower.includes('sul')) {
-							for (const e of todasEstacoes) {
-								if (
-									ESTACOES_INTEGRACAO_SUL.has(e.nome) &&
-									isCoordValida(e.latitude, e.longitude)
-								) {
-									mapaIds.set(e.id, e);
-								}
-							}
-						}
-						return ordenarEstacoesTrilho(
-							Array.from(mapaIds.values()),
-							linha.nome,
-						);
-					})();
+          const estacoesParaTrecho = (() => {
+            const mapaIds = new Map<number, EstacaoMapa>();
+            for (const e of estacoesOrdenadas) mapaIds.set(e.id, e);
+            for (const e of todasEstacoes) {
+              if (
+                isCoordValida(e.latitude, e.longitude) &&
+                pertenceAoPercursoLinha(e, linha.nome)
+              ) {
+                mapaIds.set(e.id, e);
+              }
+            }
+            return ordenarEstacoesTrilho(
+              Array.from(mapaIds.values()),
+              linha.nome,
+            );
+          })();
 
-					if (
-						lower.includes('sul') &&
-						estacaoJoanaBezerra &&
-						isCoordValida(
-							estacaoJoanaBezerra.latitude,
-							estacaoJoanaBezerra.longitude,
-						) &&
-						!estacoesOrdenadas.some((e) => e.id === estacaoJoanaBezerra.id)
-					) {
-						pontosLinha.unshift([
-							Number(estacaoJoanaBezerra.latitude),
-							Number(estacaoJoanaBezerra.longitude),
-						]);
-					}
+          if (
+            lower.includes('sul') &&
+            estacaoJoanaBezerra &&
+            isCoordValida(
+              estacaoJoanaBezerra.latitude,
+              estacaoJoanaBezerra.longitude,
+            ) &&
+            !estacoesOrdenadas.some((e) => e.id === estacaoJoanaBezerra.id)
+          ) {
+            pontosLinha.unshift([
+              Number(estacaoJoanaBezerra.latitude),
+              Number(estacaoJoanaBezerra.longitude),
+            ]);
+          }
 
-					if (
-						(lower.includes('jaboatão') || lower.includes('jaboatao')) &&
-						estacaoCoqueiral &&
-						isCoordValida(
-							estacaoCoqueiral.latitude,
-							estacaoCoqueiral.longitude,
-						) &&
-						!estacoesOrdenadas.some((e) => e.id === estacaoCoqueiral.id)
-					) {
-						pontosLinha.unshift([
-							Number(estacaoCoqueiral.latitude),
-							Number(estacaoCoqueiral.longitude),
-						]);
-					}
+          if (
+            (lower.includes('jaboatão') || lower.includes('jaboatao')) &&
+            estacaoCoqueiral &&
+            isCoordValida(
+              estacaoCoqueiral.latitude,
+              estacaoCoqueiral.longitude,
+            ) &&
+            !estacoesOrdenadas.some((e) => e.id === estacaoCoqueiral.id)
+          ) {
+            pontosLinha.unshift([
+              Number(estacaoCoqueiral.latitude),
+              Number(estacaoCoqueiral.longitude),
+            ]);
+          }
 
-					if (
-						lower.includes('curado') &&
-						estacaoCurado &&
-						isCoordValida(estacaoCurado.latitude, estacaoCurado.longitude) &&
-						!estacoesOrdenadas.some((e) => e.id === estacaoCurado.id)
-					) {
-						pontosLinha.unshift([
-							Number(estacaoCurado.latitude),
-							Number(estacaoCurado.longitude),
-						]);
-					}
+          if (
+            lower.includes('curado') &&
+            estacaoCurado &&
+            isCoordValida(estacaoCurado.latitude, estacaoCurado.longitude) &&
+            !estacoesOrdenadas.some((e) => e.id === estacaoCurado.id)
+          ) {
+            pontosLinha.unshift([
+              Number(estacaoCurado.latitude),
+              Number(estacaoCurado.longitude),
+            ]);
+          }
 
-					if (
-						lower.includes('cabo') &&
-						estacaoCajueiroSeco &&
-						isCoordValida(
-							estacaoCajueiroSeco.latitude,
-							estacaoCajueiroSeco.longitude,
-						) &&
-						!estacoesOrdenadas.some((e) => e.id === estacaoCajueiroSeco.id)
-					) {
-						pontosLinha.unshift([
-							Number(estacaoCajueiroSeco.latitude),
-							Number(estacaoCajueiroSeco.longitude),
-						]);
-					}
+          if (
+            lower.includes('curado') &&
+            estacaoCajueiroSeco &&
+            isCoordValida(
+              estacaoCajueiroSeco.latitude,
+              estacaoCajueiroSeco.longitude,
+            ) &&
+            !estacoesOrdenadas.some((e) => e.id === estacaoCajueiroSeco.id)
+          ) {
+            pontosLinha.push([
+              Number(estacaoCajueiroSeco.latitude),
+              Number(estacaoCajueiroSeco.longitude),
+            ]);
+          }
 
-					const corTrilho = resolverCorLinha(linha);
-					const visualLinha = resolverVisualStatusLinha(linha.status_efetivo);
+          if (
+            lower.includes('cabo') &&
+            estacaoCajueiroSeco &&
+            isCoordValida(
+              estacaoCajueiroSeco.latitude,
+              estacaoCajueiroSeco.longitude,
+            ) &&
+            !estacoesOrdenadas.some((e) => e.id === estacaoCajueiroSeco.id)
+          ) {
+            pontosLinha.unshift([
+              Number(estacaoCajueiroSeco.latitude),
+              Number(estacaoCajueiroSeco.longitude),
+            ]);
+          }
 
-					const subtrechoViaSingela =
-						visualLinha.chave === 'VIA_SINGELA'
-							? extrairSubtrechoViaSingela(
-								estacoesParaTrecho,
-								linha.trecho_via_singela,
-							)
-							: null;
+          const corTrilho = resolverCorLinha(linha);
+          const visualLinha = resolverVisualStatusLinha(linha.status_efetivo);
 
-					const pontosAlerta = subtrechoViaSingela?.pontos ?? pontosLinha;
-					const pontoMedioAlerta = visualLinha.temAlerta
-						? calcularPontoMedioTrilho(pontosAlerta)
-						: null;
+          const subtrechoViaSingela =
+            visualLinha.chave === 'VIA_SINGELA'
+              ? extrairSubtrechoViaSingela(
+                estacoesParaTrecho,
+                linha.trecho_via_singela,
+              )
+              : null;
 
-					const descricaoTrechoTooltip = subtrechoViaSingela
-						? ` (De ${subtrechoViaSingela.estacaoDe.nome} para ${subtrechoViaSingela.estacaoPara.nome})`
-						: '';
+          const pontosAlerta = subtrechoViaSingela?.pontos ?? pontosLinha;
+          const pontoMedioAlerta = visualLinha.temAlerta
+            ? calcularPontoMedioTrilho(pontosAlerta)
+            : null;
 
-					return (
-						<div key={linha.id}>
-							{pontosLinha.length > 1 && (
-								<>
-									<Polyline
-										positions={pontosLinha}
-										pathOptions={PATH_BASE_BRANCA}
-									/>
+          const descricaoTrechoTooltip = subtrechoViaSingela
+            ? ` (De ${subtrechoViaSingela.estacaoDe.nome} para ${subtrechoViaSingela.estacaoPara.nome})`
+            : '';
 
-									{visualLinha.temAlerta && (
-										<Polyline
-											positions={pontosAlerta}
-											pathOptions={{
-												color: visualLinha.corHalo,
-												weight: 14,
-												opacity: visualLinha.opacidadeHalo,
-											}}
-										/>
-									)}
+          return (
+            <div key={linha.id}>
+              {pontosLinha.length > 1 && (
+                <>
+                  <Polyline
+                    positions={pontosLinha}
+                    pathOptions={PATH_BASE_BRANCA}
+                  />
 
-									<Polyline
-										positions={pontosLinha}
-										pathOptions={{
-											color: corTrilho,
-											weight: 5,
-											opacity: visualLinha.chave === 'PARALISADA' ? 0.72 : 0.95,
-											dashArray: subtrechoViaSingela
-												? undefined
-												: visualLinha.dashArray,
-										}}
-									>
-										<Tooltip sticky direction="top">
-											<span
-												style={{
-													display: 'inline-flex',
-													alignItems: 'center',
-													gap: 6,
-												}}
-											>
-												<span
-													style={{
-														width: 8,
-														height: 8,
-														borderRadius: '50%',
-														background: visualLinha.badgeBg,
-														display: 'inline-block',
-													}}
-												/>
-												<strong>{linha.nome}</strong> · {visualLinha.label}
-												{descricaoTrechoTooltip}
-											</span>
-										</Tooltip>
-									</Polyline>
+                  {visualLinha.temAlerta && (
+                    <Polyline
+                      positions={pontosAlerta}
+                      pathOptions={{
+                        color: visualLinha.corHalo,
+                        weight: 14,
+                        opacity: visualLinha.opacidadeHalo,
+                      }}
+                    />
+                  )}
 
-									{subtrechoViaSingela && (
-										<Polyline
-											positions={subtrechoViaSingela.pontos}
-											pathOptions={{
-												color: '#ffffff',
-												weight: 5,
-												opacity: 0.95,
-												dashArray: visualLinha.dashArray,
-											}}
-										>
-											<Tooltip sticky direction="top">
-												<span
-													style={{
-														display: 'inline-flex',
-														alignItems: 'center',
-														gap: 6,
-													}}
-												>
-													<span
-														style={{
-															width: 8,
-															height: 8,
-															borderRadius: '50%',
-															background: visualLinha.badgeBg,
-															display: 'inline-block',
-														}}
-													/>
-													<strong>{linha.nome}</strong> · Via singela
-													{descricaoTrechoTooltip}
-												</span>
-											</Tooltip>
-										</Polyline>
-									)}
+                  <Polyline
+                    positions={pontosLinha}
+                    pathOptions={{
+                      color: corTrilho,
+                      weight: 5,
+                      opacity: visualLinha.chave === 'PARALISADA' ? 0.72 : 0.95,
+                      dashArray: subtrechoViaSingela
+                        ? undefined
+                        : visualLinha.dashArray,
+                    }}
+                  >
+                    <Tooltip sticky direction="top">
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: visualLinha.badgeBg,
+                            display: 'inline-block',
+                          }}
+                        />
+                        <strong>{linha.nome}</strong> · {visualLinha.label}
+                        {descricaoTrechoTooltip}
+                      </span>
+                    </Tooltip>
+                  </Polyline>
 
-									{pontoMedioAlerta && (
-										<Marker
-											position={pontoMedioAlerta}
-											zIndexOffset={520}
-											interactive={false}
-											icon={obterIconeCacheado(
-												`alerta:${linha.id}:${corTrilho}:${visualLinha.chave}`,
-												() =>
-													criarIconeAlertaLinha(
-														linha.nome,
-														corTrilho,
-														visualLinha,
-													),
-											)}
-										/>
-									)}
-								</>
-							)}
+                  {subtrechoViaSingela && (
+                    <Polyline
+                      positions={subtrechoViaSingela.pontos}
+                      pathOptions={{
+                        color: '#ffffff',
+                        weight: 5,
+                        opacity: 0.95,
+                        dashArray: visualLinha.dashArray,
+                      }}
+                    >
+                      <Tooltip sticky direction="top">
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: '50%',
+                              background: visualLinha.badgeBg,
+                              display: 'inline-block',
+                            }}
+                          />
+                          <strong>{linha.nome}</strong> · Via singela
+                          {descricaoTrechoTooltip}
+                        </span>
+                      </Tooltip>
+                    </Polyline>
+                  )}
 
-							{estacoesOrdenadas.map((estacao) => {
-								const visual = getVisualEstacao(estacao.status_efetivo);
-								const baldeacao = getInfoBaldeacao(estacao.nome);
-								const selecionada = estacao.id === estacaoSelecionadaId;
-								const chaveIconeEstacao = `est:${estacao.id}:${corTrilho}:${visual.color}:${selecionada ? 1 : 0}`;
+                  {pontoMedioAlerta && (
+                    <Marker
+                      position={pontoMedioAlerta}
+                      zIndexOffset={520}
+                      interactive={false}
+                      icon={obterIconeCacheado(
+                        `alerta:${linha.id}:${corTrilho}:${visualLinha.chave}`,
+                        () =>
+                          criarIconeAlertaLinha(
+                            linha.nome,
+                            corTrilho,
+                            visualLinha,
+                          ),
+                      )}
+                    />
+                  )}
+                </>
+              )}
 
-								return (
-									<Marker
-										key={`${linha.id}-${estacao.id}`}
-										position={[
-											Number(estacao.latitude),
-											Number(estacao.longitude),
-										]}
-										icon={obterIconeCacheado(chaveIconeEstacao, () =>
-											criarIconeEstacao(estacao, corTrilho, selecionada),
-										)}
-										eventHandlers={{
-											click: () => onSelectEstacao(estacao, linha),
-										}}
-									>
-										<Tooltip direction="top" offset={[0, -10]}>
-											<span
-												style={{
-													display: 'inline-flex',
-													alignItems: 'center',
-													gap: 6,
-												}}
-											>
-												<span
-													style={{
-														width: 8,
-														height: 8,
-														borderRadius: '50%',
-														background: visual.color,
-														display: 'inline-block',
-													}}
-												/>
-												<strong>{estacao.nome}</strong>
-												{baldeacao ? ` (${baldeacao.destino})` : ''} ·{' '}
-												{visual.shortLabel}
-											</span>
-										</Tooltip>
-									</Marker>
-								);
-							})}
+              {estacoesOrdenadas.map((estacao) => {
+                const visual = getVisualEstacao(estacao.status_efetivo);
+                const baldeacao = getInfoBaldeacao(estacao.nome);
+                const selecionada = estacao.id === estacaoSelecionadaId;
+                const chaveIconeEstacao = `est:${estacao.id}:${corTrilho}:${visual.color}:${selecionada ? 1 : 0}`;
 
-							{(linha.trens ?? [])
-								.map((trem) => {
-									const posicao = calcularPosicaoTremNoTrilho(
-										trem,
-										estacoesParaTrecho,
-										todasEstacoes,
-									);
-									if (!posicao) return null;
-									const estacaoOrigem =
-										trem.estacao_atual_id != null
-											? (todasEstacoes.find(
-												(e) => e.id === trem.estacao_atual_id,
-											) ?? null)
-											: null;
-									return { trem, posicao, estacaoOrigem };
-								})
-								.filter(
-									(item): item is NonNullable<typeof item> => item !== null,
-								)
-								.map(({ trem, posicao, estacaoOrigem }) => {
-									const visualTrem = getVisualTrem(trem.status_efetivo);
-									const sentidoLabel =
-										LABEL_SENTIDO_CURTO[trem.sentido?.toUpperCase()] ??
-										trem.sentido;
-									const statusObj =
-										trem.status_efetivo &&
-											typeof trem.status_efetivo === 'object'
-											? (trem.status_efetivo as { atualizado_em?: string })
-											: null;
-									const tempoRelativo = formatarTempoRelativoTrem(
-										trem.ultimo_avistamento_em ?? statusObj?.atualizado_em,
-									);
-									const selecionado = trem.id === tremSelecionadoId;
-									const chaveIconeTrem = `trem:${trem.id}:${visualTrem.color}:${trem.sentido}:${trem.id_vagao ?? ''}:${estacaoOrigem?.nome ?? ''}:${selecionado ? 1 : 0}`;
+                return (
+                  <Marker
+                    key={`${linha.id}-${estacao.id}`}
+                    position={[
+                      Number(estacao.latitude),
+                      Number(estacao.longitude),
+                    ]}
+                    icon={obterIconeCacheado(chaveIconeEstacao, () =>
+                      criarIconeEstacao(estacao, corTrilho, selecionada),
+                    )}
+                    eventHandlers={{
+                      click: () => onSelectEstacao(estacao, linha),
+                    }}
+                  >
+                    <Tooltip direction="top" offset={[0, -10]}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: visual.color,
+                            display: 'inline-block',
+                          }}
+                        />
+                        <strong>{estacao.nome}</strong>
+                        {baldeacao ? ` (${baldeacao.destino})` : ''} ·{' '}
+                        {visual.shortLabel}
+                      </span>
+                    </Tooltip>
+                  </Marker>
+                );
+              })}
 
-									return (
-										<Marker
-											key={trem.id}
-											position={posicao}
-											zIndexOffset={650}
-											icon={obterIconeCacheado(chaveIconeTrem, () =>
-												criarIconeTrem(trem, selecionado, estacaoOrigem?.nome),
-											)}
-											eventHandlers={{
-												click: () => onSelectTrem(trem, linha),
-											}}
-										>
-											<Tooltip direction="top" offset={[0, -56]}>
-												<span
-													style={{
-														display: 'inline-flex',
-														alignItems: 'center',
-														gap: 6,
-													}}
-												>
-													<span
-														style={{
-															width: 8,
-															height: 8,
-															borderRadius: '50%',
-															background: visualTrem.color,
-															display: 'inline-block',
-														}}
-													/>
-													<strong>
-														Metrô {trem.id_vagao ? `Nº ${trem.id_vagao}` : ''}{' '}
-														→ {sentidoLabel}
-													</strong>{' '}
-													· {visualTrem.shortLabel}
-													{estacaoOrigem
-														? ` (${estacaoOrigem.nome} · ${tempoRelativo})`
-														: ` (${tempoRelativo})`}
-												</span>
-											</Tooltip>
-										</Marker>
-									);
-								})}
-						</div>
-					);
-				})}
-			</MapContainer>
+              {(linha.trens ?? [])
+                .map((trem) => {
+                  const posicao = calcularPosicaoTremNoTrilho(
+                    trem,
+                    estacoesParaTrecho,
+                    todasEstacoes,
+                  );
+                  if (!posicao) return null;
+                  const estacaoOrigem =
+                    trem.estacao_atual_id != null
+                      ? (todasEstacoes.find(
+                        (e) => e.id === trem.estacao_atual_id,
+                      ) ?? null)
+                      : null;
+                  return { trem, posicao, estacaoOrigem };
+                })
+                .filter(
+                  (item): item is NonNullable<typeof item> => item !== null,
+                )
+                .map(({ trem, posicao, estacaoOrigem }) => {
+                  const visualTrem = getVisualTrem(trem.status_efetivo);
+                  const sentidoLabel =
+                    LABEL_SENTIDO_CURTO[trem.sentido?.toUpperCase()] ??
+                    trem.sentido;
+                  const statusObj =
+                    trem.status_efetivo &&
+                      typeof trem.status_efetivo === 'object'
+                      ? (trem.status_efetivo as { atualizado_em?: string })
+                      : null;
+                  const tempoRelativo = formatarTempoRelativoTrem(
+                    trem.ultimo_avistamento_em ?? statusObj?.atualizado_em,
+                  );
+                  const selecionado = trem.id === tremSelecionadoId;
+                  const chaveIconeTrem = `trem:${trem.id}:${visualTrem.color}:${trem.sentido}:${trem.id_vagao ?? ''}:${estacaoOrigem?.nome ?? ''}:${selecionado ? 1 : 0}`;
 
-			<LegendaMapaMetrorec />
-		</Box>
-	);
+                  return (
+                    <Marker
+                      key={trem.id}
+                      position={posicao}
+                      zIndexOffset={650}
+                      icon={obterIconeCacheado(chaveIconeTrem, () =>
+                        criarIconeTrem(trem, selecionado, estacaoOrigem?.nome),
+                      )}
+                      eventHandlers={{
+                        click: () => onSelectTrem(trem, linha),
+                      }}
+                    >
+                      <Tooltip direction="top" offset={[0, -56]}>
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: '50%',
+                              background: visualTrem.color,
+                              display: 'inline-block',
+                            }}
+                          />
+                          <strong>
+                            Metrô {trem.id_vagao ? `Nº ${trem.id_vagao}` : ''}{' '}
+                            → {sentidoLabel}
+                          </strong>{' '}
+                          · {visualTrem.shortLabel}
+                          {estacaoOrigem
+                            ? ` (${estacaoOrigem.nome} · ${tempoRelativo})`
+                            : ` (${tempoRelativo})`}
+                        </span>
+                      </Tooltip>
+                    </Marker>
+                  );
+                })}
+            </div>
+          );
+        })}
+      </MapContainer>
+
+      <LegendaMapaMetrorec />
+    </Box>
+  );
 });
