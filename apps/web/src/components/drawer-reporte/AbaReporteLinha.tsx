@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import {
   Box,
   Button,
-  Divider,
   FormControl,
   InputLabel,
   MenuItem,
@@ -15,8 +14,6 @@ import { SwapHoriz } from '@mui/icons-material';
 import type { EstacaoMapa, LinhaMapa } from '../../api/mapa';
 import {
   StatusLinha,
-  TipoConfirmacao,
-  type Reporte,
   type TrechoViaSingela,
 } from '../../api/types';
 import {
@@ -24,13 +21,17 @@ import {
   VISUAL_STATUS_LINHA,
 } from '../../constants/statusVisual';
 import { formatarNomeLinhaCurto } from '../../utils/metrorecFormatters';
-import { ListaReportesAtivos } from '../ListaReportesAtivos';
 import {
   ESTACOES_INTEGRACAO_SUL,
   ESTACOES_TRONCO_CENTRO,
   ordenarEstacoesTrilho,
 } from '../mapa/metrorecMapaConfig';
 import { StatusIcon } from '../StatusIcon';
+import {
+  getCondicaoButtonSx,
+  getStatusCardSx,
+  statusCardOverlineSx,
+} from './drawerReporte.styles';
 
 interface AbaReporteLinhaProps {
   linhas: LinhaMapa[];
@@ -39,12 +40,7 @@ interface AbaReporteLinhaProps {
   selecionandoViaSingela: boolean;
   estacaoDeId: number | '';
   estacaoParaId: number | '';
-  reportesAtivos: Reporte[];
-  loadingReportes: boolean;
   enviandoReporte: boolean;
-  usuarioAtualId?: string;
-  votandoId: string | null;
-  agoraMs: number;
   onChangeLinhaId: (linhaId: number) => void;
   onToggleViaSingela: () => void;
   onLimparViaSingela: () => void;
@@ -56,7 +52,6 @@ interface AbaReporteLinhaProps {
     acaoConfirmada: () => void,
   ) => void;
   onEnviarLinha: (status: StatusLinha, trecho?: TrechoViaSingela) => void;
-  onConfirmarReporte: (reporteId: string, tipo: TipoConfirmacao) => void;
 }
 
 export function AbaReporteLinha({
@@ -66,12 +61,7 @@ export function AbaReporteLinha({
   selecionandoViaSingela,
   estacaoDeId,
   estacaoParaId,
-  reportesAtivos,
-  loadingReportes,
   enviandoReporte,
-  usuarioAtualId,
-  votandoId,
-  agoraMs,
   onChangeLinhaId,
   onToggleViaSingela,
   onLimparViaSingela,
@@ -79,7 +69,6 @@ export function AbaReporteLinha({
   onChangeEstacaoParaId,
   onSolicitarConfirmacao,
   onEnviarLinha,
-  onConfirmarReporte,
 }: AbaReporteLinhaProps) {
   const visualLinhaAtual = linhaAtual
     ? getVisualLinha(linhaAtual.status_efetivo)
@@ -139,34 +128,11 @@ export function AbaReporteLinha({
       </FormControl>
 
       {linhaAtual && visualLinhaAtual && (
-        <Box
-          sx={{
-            px: 1.5,
-            py: 1.25,
-            borderRadius: 2,
-            bgcolor: 'grey.100',
-            borderLeft: '4px solid',
-            borderColor: visualLinhaAtual.color,
-          }}
-        >
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{
-              display: 'block',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: 0.4,
-              fontSize: 10.5,
-            }}
-          >
+        <Box sx={getStatusCardSx(visualLinhaAtual.color)}>
+          <Typography variant="caption" color="text.secondary" sx={statusCardOverlineSx}>
             Situação atual da linha
           </Typography>
-          <Stack
-            direction="row"
-            spacing={1}
-            sx={{ alignItems: 'center', mt: 0.25 }}
-          >
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 0.25 }}>
             {statusLinhaAtual === StatusLinha.VIA_SINGELA ? (
               <SwapHoriz sx={{ color: visualLinhaAtual.color, fontSize: 20 }} />
             ) : (
@@ -193,24 +159,19 @@ export function AbaReporteLinha({
             ? formatarNomeLinhaCurto(linhaAtual.nome)
             : 'Linha';
           const isBotaoViaSingela = status === StatusLinha.VIA_SINGELA;
-          const corIcone =
-            isBotaoViaSingela && selecionandoViaSingela ? '#ffffff' : cfg.color;
+          const ativo = isBotaoViaSingela && selecionandoViaSingela;
 
           return (
             <Box key={status}>
               <Button
-                variant={
-                  isBotaoViaSingela && selecionandoViaSingela
-                    ? 'contained'
-                    : 'outlined'
-                }
+                variant={ativo ? 'contained' : 'outlined'}
                 fullWidth
                 disabled={enviandoReporte || !linhaAtual}
                 startIcon={
                   isBotaoViaSingela ? (
-                    <SwapHoriz sx={{ color: corIcone, fontSize: 20 }} />
+                    <SwapHoriz sx={{ color: ativo ? 'common.white' : cfg.color, fontSize: 20 }} />
                   ) : (
-                    <StatusIcon iconKey={cfg.iconKey} color={corIcone} />
+                    <StatusIcon iconKey={cfg.iconKey} color={cfg.color} />
                   )
                 }
                 onClick={() => {
@@ -223,32 +184,12 @@ export function AbaReporteLinha({
                     onEnviarLinha(status),
                   );
                 }}
-                sx={{
-                  justifyContent: 'flex-start',
-                  py: 1.2,
-                  borderColor: cfg.borderColor,
-                  bgcolor:
-                    isBotaoViaSingela && selecionandoViaSingela
-                      ? cfg.color
-                      : undefined,
-                  color:
-                    isBotaoViaSingela && selecionandoViaSingela
-                      ? '#ffffff'
-                      : '#111827',
-                  fontWeight: 600,
-                  '&:hover': {
-                    bgcolor:
-                      isBotaoViaSingela && selecionandoViaSingela
-                        ? cfg.color
-                        : cfg.bgColor,
-                    borderColor: cfg.color,
-                  },
-                }}
+                sx={getCondicaoButtonSx(cfg, ativo)}
               >
                 {cfg.label}
               </Button>
 
-              {isBotaoViaSingela && selecionandoViaSingela && (
+              {ativo && (
                 <Paper
                   variant="outlined"
                   sx={{
@@ -261,7 +202,7 @@ export function AbaReporteLinha({
                   <Stack spacing={1.5}>
                     <Typography
                       variant="caption"
-                      sx={{ fontWeight: 700, color: '#78350f' }}
+                      sx={{ fontWeight: 700, color: 'warning.dark' }}
                     >
                       Selecione o trecho operando em via singela:
                     </Typography>
@@ -326,6 +267,7 @@ export function AbaReporteLinha({
                       <Button
                         size="small"
                         variant="contained"
+                        color="warning"
                         fullWidth
                         disabled={!trechoValido || enviandoReporte}
                         onClick={() => {
@@ -356,11 +298,6 @@ export function AbaReporteLinha({
                             },
                           );
                         }}
-                        sx={{
-                          bgcolor: cfg.color,
-                          fontWeight: 700,
-                          '&:hover': { bgcolor: '#b45309' },
-                        }}
                       >
                         Continuar com via singela
                       </Button>
@@ -372,23 +309,6 @@ export function AbaReporteLinha({
           );
         })}
       </Stack>
-
-      <Divider />
-
-      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-        Reportes ativos na linha (valide com seu voto)
-      </Typography>
-
-      <ListaReportesAtivos
-        tipo="LINHA"
-        reportes={reportesAtivos}
-        loading={loadingReportes}
-        usuarioAtualId={usuarioAtualId}
-        votandoId={votandoId}
-        agoraMs={agoraMs}
-        mensagemVazio="Nenhum reporte recente para esta linha."
-        onConfirmar={onConfirmarReporte}
-      />
     </Stack>
   );
 }
