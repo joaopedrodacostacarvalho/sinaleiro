@@ -11,6 +11,7 @@ export const ESTACOES_TRONCO_CENTRO = new Set([
   'Ipiranga',
   'Mangueira',
   'Santa Luzia',
+  'Werneck',
   'Edgar Werneck',
   'Barro',
   'Tejipió',
@@ -18,6 +19,35 @@ export const ESTACOES_TRONCO_CENTRO = new Set([
 ]);
 
 export const ESTACOES_INTEGRACAO_SUL = new Set(['Recife', 'Joana Bezerra']);
+
+export function pertenceAoPercursoLinha(
+  estacao: Pick<EstacaoMapa, 'nome'>,
+  nomeLinha: string,
+): boolean {
+  const lower = nomeLinha.toLowerCase();
+
+  if (lower.includes('jaboatão') || lower.includes('jaboatao')) {
+    return ESTACOES_TRONCO_CENTRO.has(estacao.nome);
+  }
+
+  if (
+    lower.includes('sul') &&
+    !lower.includes('vlt') &&
+    !lower.includes('diesel')
+  ) {
+    return ESTACOES_INTEGRACAO_SUL.has(estacao.nome);
+  }
+
+  if (lower.includes('cabo')) {
+    return estacao.nome === 'Cajueiro Seco';
+  }
+
+  if (lower.includes('curado')) {
+    return estacao.nome === 'Cajueiro Seco' || estacao.nome === 'Curado';
+  }
+
+  return false;
+}
 
 export const SIGLAS_ESTACOES: Record<string, string> = {
   Recife: 'REC',
@@ -509,7 +539,7 @@ export function getInfoBaldeacao(nome: string): { secundaria: string; destino: s
     return { secundaria: '#0d9488', destino: 'Integração Centro / VLT Curado' };
   }
   if (norm.includes('cajueiro seco')) {
-    return { secundaria: '#059669', destino: 'Integração Sul / VLT Cabo' };
+    return { secundaria: '#059669', destino: 'Integração Sul / VLT Cabo e Curado' };
   }
   return null;
 }

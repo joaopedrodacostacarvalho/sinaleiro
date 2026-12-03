@@ -22,9 +22,8 @@ import {
 } from '../../constants/statusVisual';
 import { formatarNomeLinhaCurto } from '../../utils/metrorecFormatters';
 import {
-  ESTACOES_INTEGRACAO_SUL,
-  ESTACOES_TRONCO_CENTRO,
   ordenarEstacoesTrilho,
+  pertenceAoPercursoLinha,
 } from '../mapa/metrorecMapaConfig';
 import { StatusIcon } from '../StatusIcon';
 import {
@@ -81,18 +80,9 @@ export function AbaReporteLinha({
       mapaUnico.set(est.id, est);
     }
 
-    const lower = linhaAtual.nome.toLowerCase();
-    if (lower.includes('jaboatão') || lower.includes('jaboatao')) {
-      for (const item of todasEstacoes) {
-        if (ESTACOES_TRONCO_CENTRO.has(item.estacao.nome)) {
-          mapaUnico.set(item.estacao.id, item.estacao);
-        }
-      }
-    } else if (lower.includes('sul')) {
-      for (const item of todasEstacoes) {
-        if (ESTACOES_INTEGRACAO_SUL.has(item.estacao.nome)) {
-          mapaUnico.set(item.estacao.id, item.estacao);
-        }
+    for (const item of todasEstacoes) {
+      if (pertenceAoPercursoLinha(item.estacao, linhaAtual.nome)) {
+        mapaUnico.set(item.estacao.id, item.estacao);
       }
     }
 

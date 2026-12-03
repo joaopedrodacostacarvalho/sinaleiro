@@ -7,7 +7,7 @@ const ESTACOES_TRONCO_CENTRO = new Set([
   'Ipiranga',
   'Mangueira',
   'Santa Luzia',
-  'Edgar Werneck',
+  'Werneck',
   'Barro',
   'Tejipió',
   'Coqueiral',
@@ -35,6 +35,7 @@ export function resolverSentidosEstacao(
     sentidos.add(Sentido.RECIFE);
     sentidos.add(Sentido.CAJUEIRO_SECO);
     sentidos.add(Sentido.CABO);
+    sentidos.add(Sentido.SOTAVE);
   }
 
   if (estacaoNome === 'Curado') {
@@ -67,13 +68,18 @@ export function estacaoAtendeLinha(
   // Linha Sul compartilha Recife e Joana Bezerra
   if (
     ESTACOES_INTEGRACAO_SUL.has(estacao.nome) &&
-    nomeLinhaLower.includes('sul')
+    nomeLinhaLower.includes('sul') &&
+    !nomeLinhaLower.includes('vlt') &&
+    !nomeLinhaLower.includes('diesel')
   ) {
     return true;
   }
 
-  // Integração VLT Cabo em Cajueiro Seco
-  if (estacao.nome === 'Cajueiro Seco' && nomeLinhaLower.includes('cabo')) {
+  // Integração VLT Cabo e VLT Curado em Cajueiro Seco
+  if (
+    estacao.nome === 'Cajueiro Seco' &&
+    (nomeLinhaLower.includes('cabo') || nomeLinhaLower.includes('curado'))
+  ) {
     return true;
   }
 
