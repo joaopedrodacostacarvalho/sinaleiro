@@ -1,12 +1,15 @@
-import react, { reactCompilerPreset } from '@vitejs/plugin-react'
-import babel from '@rolldown/plugin-babel'
-import { defineConfig } from 'vitest/config'
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
+import { VitePWA } from 'vite-plugin-pwa';
+import { defineConfig } from 'vitest/config';
+import { criarOpcoesPwa } from './src/pwa/pwaConfig.ts';
 
 export default defineConfig({
   envDir: '../..',
   plugins: [
     react(),
-    babel({ presets: [reactCompilerPreset()] })
+    babel({ presets: [reactCompilerPreset()] }),
+    VitePWA(criarOpcoesPwa()),
   ],
   test: {
     environment: 'jsdom',
@@ -30,4 +33,4 @@ export default defineConfig({
       },
     },
   },
-})
+});
