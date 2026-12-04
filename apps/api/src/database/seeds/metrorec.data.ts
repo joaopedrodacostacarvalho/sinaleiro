@@ -466,7 +466,7 @@ export const METROREC_DATA: LinhaSeed[] = [
   {
     nome: LINHA_VLT_CURADO,
     cor: '#6B7280',
-    sentidos: [Sentido.RECIFE, Sentido.SOTAVE],
+    sentidos: [Sentido.CURADO, Sentido.CAJUEIRO_SECO],
     estacoes: selecionarEstacoesSeed(TRECHO_EXCLUSIVO_VLT_CURADO),
     percursoCompleto: ['Cajueiro Seco', ...TRECHO_EXCLUSIVO_VLT_CURADO, 'Curado'],
   },

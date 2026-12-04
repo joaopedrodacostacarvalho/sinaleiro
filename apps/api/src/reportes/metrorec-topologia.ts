@@ -35,13 +35,14 @@ export function resolverSentidosEstacao(
     sentidos.add(Sentido.RECIFE);
     sentidos.add(Sentido.CAJUEIRO_SECO);
     sentidos.add(Sentido.CABO);
-    sentidos.add(Sentido.SOTAVE);
+    sentidos.add(Sentido.CURADO);
   }
 
   if (estacaoNome === 'Curado') {
     sentidos.add(Sentido.RECIFE);
     sentidos.add(Sentido.CAMARAGIBE);
-    sentidos.add(Sentido.SOTAVE);
+    sentidos.add(Sentido.CURADO);
+    sentidos.add(Sentido.CAJUEIRO_SECO);
   }
 
   return Array.from(sentidos);

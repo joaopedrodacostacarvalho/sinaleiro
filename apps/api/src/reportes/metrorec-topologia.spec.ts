@@ -58,7 +58,7 @@ describe('metrorec-topologia — Modelo em Y, Werneck e Integrações VLT', () =
         Sentido.RECIFE,
         Sentido.CAJUEIRO_SECO,
         Sentido.CABO,
-        Sentido.SOTAVE,
+        Sentido.CURADO,
       ]),
     );
   });

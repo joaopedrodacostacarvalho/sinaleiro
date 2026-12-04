@@ -92,7 +92,7 @@ export const LABEL_SENTIDO_CURTO: Record<string, string> = {
   JABOATAO: 'Jaboatão',
   CAJUEIRO_SECO: 'Cajueiro Seco',
   CABO: 'Cabo',
-  SOTAVE: 'Sotave',
+  CURADO: 'Curado',
 };
 
 export const SIGLAS_SENTIDO_TREM: Record<string, string> = {
@@ -101,7 +101,7 @@ export const SIGLAS_SENTIDO_TREM: Record<string, string> = {
   JABOATAO: 'JAB',
   CAJUEIRO_SECO: 'CAJ',
   CABO: 'CAB',
-  SOTAVE: 'SOT',
+  CURADO: 'CUR',
 };
 
 export interface ConfigVisualStatusLinha {

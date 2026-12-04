@@ -2,9 +2,9 @@ export enum Sentido {
   RECIFE = 'RECIFE',                   // sentido "em direção à estação central"
   CAMARAGIBE = 'CAMARAGIBE',           // terminal da linha Centro-1
   JABOATAO = 'JABOATAO',               // terminal da linha Centro-2
-  CAJUEIRO_SECO = 'CAJUEIRO_SECO',     // terminal da linha Sul
+  CAJUEIRO_SECO = 'CAJUEIRO_SECO',     // terminal da Linha Sul e VLT Ramal Curado
   CABO = 'CABO',                       // terminal da VLT Ramal Cabo
-  SOTAVE = 'SOTAVE',                   // terminal da VLT Ramal Curado
+  CURADO = 'CURADO',                   // terminal da VLT Ramal Curado
 }
 
 export enum TipoReporte {
