@@ -157,9 +157,11 @@ export function Home() {
 
   const abrirDrawerComTransicao = useCallback((proximaAba: AbaReporte) => {
     setDrawerMontado(true);
-    startTransition(() => {
-      setAbaAtiva(proximaAba);
-      setDrawerAberto(true);
+    window.requestAnimationFrame(() => {
+      startTransition(() => {
+        setAbaAtiva(proximaAba);
+        setDrawerAberto(true);
+      });
     });
   }, []);
 
