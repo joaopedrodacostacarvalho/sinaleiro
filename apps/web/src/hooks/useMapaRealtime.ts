@@ -1,22 +1,53 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE_URL, ApiError } from '../api/client';
 import { fetchMapa, type MapaResponse } from '../api/mapa';
+import {
+  lerSnapshotMapaOffline,
+  salvarSnapshotMapaOffline,
+} from '../pwa/mapaOfflineCache';
 
 export function useMapaRealtime(onErro: (mensagem: string) => void) {
-  const [mapa, setMapa] = useState<MapaResponse | null>(null);
-  const [loadingMapa, setLoadingMapa] = useState(true);
+  const [snapshotInicial] = useState(() => lerSnapshotMapaOffline());
+  const [mapa, setMapa] = useState<MapaResponse | null>(
+    () => snapshotInicial?.mapa ?? null,
+  );
+  const [loadingMapa, setLoadingMapa] = useState<boolean>(
+    () => snapshotInicial === null,
+  );
   const [sseConectado, setSseConectado] = useState(false);
+  const [usandoCacheOffline, setUsandoCacheOffline] = useState<boolean>(
+    () => snapshotInicial !== null,
+  );
+  const [ultimaSincronizacaoEm, setUltimaSincronizacaoEm] = useState<
+    string | null
+  >(() => snapshotInicial?.salvoEm ?? null);
+
+  const possuiMapaEmMemoriaRef = useRef<boolean>(snapshotInicial !== null);
 
   const recarregarMapa = useCallback(async () => {
     try {
       const dados = await fetchMapa();
+      const agora = new Date();
       setMapa(dados);
+      possuiMapaEmMemoriaRef.current = true;
+      setUsandoCacheOffline(false);
+      setUltimaSincronizacaoEm(agora.toISOString());
+      salvarSnapshotMapaOffline(dados, agora);
     } catch (err) {
-      onErro(
-        err instanceof ApiError
-          ? err.message
-          : 'Falha ao carregar o mapa do Metrorec',
-      );
+      const offline =
+        typeof navigator !== 'undefined' && navigator.onLine === false;
+
+      if (possuiMapaEmMemoriaRef.current) {
+        setUsandoCacheOffline(true);
+      }
+
+      if (!offline || !possuiMapaEmMemoriaRef.current) {
+        onErro(
+          err instanceof ApiError
+            ? err.message
+            : 'Falha ao carregar o mapa do Metrorec',
+        );
+      }
     } finally {
       setLoadingMapa(false);
     }
@@ -93,5 +124,12 @@ export function useMapaRealtime(onErro: (mensagem: string) => void) {
     };
   }, [recarregarMapa]);
 
-  return { mapa, loadingMapa, sseConectado, recarregarMapa };
+  return {
+    mapa,
+    loadingMapa,
+    sseConectado,
+    usandoCacheOffline,
+    ultimaSincronizacaoEm,
+    recarregarMapa,
+  };
 }

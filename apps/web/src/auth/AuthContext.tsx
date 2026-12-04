@@ -26,19 +26,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshPerfil = useCallback(async () => {
-    if (!auth.currentUser) {
+    const usuarioAtual = auth.currentUser;
+    if (!usuarioAtual) {
       setPerfil(null);
       setSyncError(null);
       return;
     }
     try {
       const dados = await syncPerfilPassageiro();
-      if (auth.currentUser) {
+      if (auth.currentUser?.uid === usuarioAtual.uid) {
         setPerfil(dados);
         setSyncError(null);
       }
     } catch (err) {
-      if (!auth.currentUser) return;
+      if (auth.currentUser?.uid !== usuarioAtual.uid) return;
       const mensagem =
         err instanceof ApiError
           ? `Falha ao sincronizar perfil (${err.status}): ${err.message}`
@@ -50,16 +51,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let ativo = true;
 
-    const unsubscribe = onAuthStateChanged(auth, async (u) => {
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
       if (!ativo) return;
       setUser(u);
+
       if (u) {
-        await refreshPerfil();
+        setLoading(false);
+        void refreshPerfil();
       } else {
         setPerfil(null);
         setSyncError(null);
-      }
-      if (ativo) {
         setLoading(false);
       }
     });
