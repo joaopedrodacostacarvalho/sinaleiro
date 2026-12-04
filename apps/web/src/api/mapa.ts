@@ -148,7 +148,7 @@ function resolverSentidosLinha(
     return ['RECIFE', 'CABO'];
   }
   if (lower.includes('curado')) {
-    return ['RECIFE', 'SOTAVE'];
+    return ['CURADO', 'CAJUEIRO_SECO'];
   }
 
   const sentidosSet = new Set<string>(daApi);
@@ -184,12 +184,14 @@ function resolverSentidosEstacaoLocal(
     sentidos.add('RECIFE');
     sentidos.add('CAJUEIRO_SECO');
     sentidos.add('CABO');
+    sentidos.add('CURADO');
   }
 
   if (estacao.nome === 'Curado') {
     sentidos.add('RECIFE');
     sentidos.add('CAMARAGIBE');
-    sentidos.add('SOTAVE');
+    sentidos.add('CURADO');
+    sentidos.add('CAJUEIRO_SECO');
   }
 
   return Array.from(sentidos);

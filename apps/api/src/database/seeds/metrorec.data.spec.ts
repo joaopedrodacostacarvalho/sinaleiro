@@ -4,6 +4,7 @@ import {
   ESTACOES_METROREC_COMPLETO,
   METROREC_DATA,
 } from './metrorec.data.js';
+import { Sentido } from '@sinaleiro/types/enums';
 
 describe('METROREC_DATA — Topologia em Y, Integrações e Coordenadas Oficiais', () => {
   it('cadastra exatamente 36 estações físicas únicas sem duplicatas no seed', () => {
@@ -102,5 +103,25 @@ describe('METROREC_DATA — Topologia em Y, Integrações e Coordenadas Oficiais
         expect(distancia).toBeLessThanOrEqual(tetoDistanciaMetros);
       }
     }
+  });
+
+  it('não inclui a estação inexistente Sotave e mantém exatamente 4 paradas no VLT Curado', () => {
+    const nomes = ESTACOES_METROREC_COMPLETO.map((e) => e.nome.toLowerCase());
+    expect(nomes).not.toContain('sotave');
+    expect(nomes).not.toContain('muribeca');
+
+    const vltCurado = METROREC_DATA.find((l) =>
+      l.nome.toLowerCase().includes('curado'),
+    );
+    expect(vltCurado?.percursoCompleto).toEqual([
+      'Cajueiro Seco',
+      'Marcos Freire',
+      'Jorge Lins',
+      'Curado',
+    ]);
+    expect(vltCurado?.sentidos).toEqual([
+      Sentido.CURADO,
+      Sentido.CAJUEIRO_SECO,
+    ]);
   });
 });

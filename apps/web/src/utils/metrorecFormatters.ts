@@ -6,7 +6,7 @@ export const LABEL_SENTIDO: Record<string, string> = {
   JABOATAO: 'Jaboatão (Centro 2)',
   CAJUEIRO_SECO: 'Cajueiro Seco (Linha Sul)',
   CABO: 'Cabo (VLT)',
-  SOTAVE: 'Sotave / Curado (VLT)',
+  CURADO: 'Curado (VLT)',
 };
 
 export function formatarLabelSentido(sentido: string): string {
@@ -74,7 +74,7 @@ export function resolverLinhaIdParaSentido(
     if (vltCabo) return vltCabo.id;
   }
 
-  if (chave === 'SOTAVE') {
+  if (chave === 'CURADO') {
     const vltCurado = linhas.find((l) =>
       l.nome.toLowerCase().includes('curado'),
     );
