@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef } from 'react';
 import {
   CircleMarker,
   MapContainer,
@@ -49,6 +49,11 @@ function obterIconeCacheado(
   return criado;
 }
 
+const isDispositivoTouch =
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(pointer: coarse)').matches;
+
 const PATH_BASE_BRANCA = { color: '#ffffff', weight: 9, opacity: 0.95 };
 const PATH_USER_COORDS = {
   color: '#2563eb',
@@ -72,17 +77,21 @@ function ControladorCamera({
 
     const chave = `${centro[0].toFixed(6)},${centro[1].toFixed(6)}|${focoTrigger}`;
     if (ultimoDestinoRef.current === chave) return;
-
     ultimoDestinoRef.current = chave;
+
     const atual = map.getCenter();
     const jaNoAlvo =
       Math.abs(atual.lat - centro[0]) < 0.0001 &&
       Math.abs(atual.lng - centro[1]) < 0.0001 &&
       map.getZoom() === 14;
 
-    if (!jaNoAlvo) {
-      map.flyTo(centro, 14, { duration: 0.6 });
-    }
+    if (jaNoAlvo) return;
+
+    const rafId = requestAnimationFrame(() => {
+      map.flyTo(centro, 14, { duration: 0.35, easeLinearity: 0.5 });
+    });
+
+    return () => cancelAnimationFrame(rafId);
   }, [centro, focoTrigger, map]);
 
   return null;
@@ -122,27 +131,29 @@ const MarcadorEstacaoMemo = memo(function MarcadorEstacaoMemo({
       )}
       eventHandlers={eventHandlers}
     >
-      <Tooltip direction="top" offset={[0, -10]}>
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
+      {!isDispositivoTouch && (
+        <Tooltip direction="top" offset={[0, -10]}>
           <span
             style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: visual.color,
-              display: 'inline-block',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
             }}
-          />
-          <strong>{estacao.nome}</strong>
-          {baldeacao ? ` (${baldeacao.destino})` : ''} · {visual.shortLabel}
-        </span>
-      </Tooltip>
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: visual.color,
+                display: 'inline-block',
+              }}
+            />
+            <strong>{estacao.nome}</strong>
+            {baldeacao ? ` (${baldeacao.destino})` : ''} · {visual.shortLabel}
+          </span>
+        </Tooltip>
+      )}
     </Marker>
   );
 });
@@ -192,32 +203,34 @@ const MarcadorTremMemo = memo(function MarcadorTremMemo({
       )}
       eventHandlers={eventHandlers}
     >
-      <Tooltip direction="top" offset={[0, -56]}>
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
+      {!isDispositivoTouch && (
+        <Tooltip direction="top" offset={[0, -56]}>
           <span
             style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: visualTrem.color,
-              display: 'inline-block',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
             }}
-          />
-          <strong>
-            Metrô {trem.id_vagao ? `Nº ${trem.id_vagao}` : ''} → {sentidoLabel}
-          </strong>{' '}
-          · {visualTrem.shortLabel}
-          {estacaoOrigem
-            ? ` (${estacaoOrigem.nome} · ${tempoRelativo})`
-            : ` (${tempoRelativo})`}
-        </span>
-      </Tooltip>
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: visualTrem.color,
+                display: 'inline-block',
+              }}
+            />
+            <strong>
+              Metrô {trem.id_vagao ? `Nº ${trem.id_vagao}` : ''} → {sentidoLabel}
+            </strong>{' '}
+            · {visualTrem.shortLabel}
+            {estacaoOrigem
+              ? ` (${estacaoOrigem.nome} · ${tempoRelativo})`
+              : ` (${tempoRelativo})`}
+          </span>
+        </Tooltip>
+      )}
     </Marker>
   );
 });
@@ -427,8 +440,36 @@ export const MapaMetrorec = memo(function MapaMetrorec({
     });
   }, [linhas, linhaFiltroId]);
 
+  const estacoesRenderizadas = useMemo(() => {
+    const porId = new Map<
+      number,
+      { estacao: EstacaoMapa; linha: LinhaMapa; corTrilho: string }
+    >();
+
+    for (const item of linhasPreparadas) {
+      for (const estacao of item.estacoesOrdenadas) {
+        if (!porId.has(estacao.id)) {
+          porId.set(estacao.id, {
+            estacao,
+            linha: item.linha,
+            corTrilho: item.corTrilho,
+          });
+        }
+      }
+    }
+
+    return Array.from(porId.values());
+  }, [linhasPreparadas]);
+
   return (
-    <Box sx={{ position: 'relative', width: '100%', height: '100%' }}>
+    <Box
+      sx={{
+        position: 'relative',
+        width: '100%',
+        height: '100%',
+        bgcolor: '#e2e8f0',
+      }}
+    >
       <MapContainer
         center={CENTRO_RECIFE}
         zoom={12}
@@ -438,6 +479,8 @@ export const MapaMetrorec = memo(function MapaMetrorec({
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          updateWhenIdle
+          keepBuffer={2}
         />
 
         <ControladorCamera centro={centroFoco} focoTrigger={focoTrigger} />
@@ -455,7 +498,6 @@ export const MapaMetrorec = memo(function MapaMetrorec({
         {linhasPreparadas.map(
           ({
             linha,
-            estacoesOrdenadas,
             pontosLinha,
             corTrilho,
             visualLinha,
@@ -465,7 +507,7 @@ export const MapaMetrorec = memo(function MapaMetrorec({
             descricaoTrechoTooltip,
             trensPreparados,
           }) => (
-            <div key={linha.id}>
+            <Fragment key={linha.id}>
               {pontosLinha.length > 1 && (
                 <>
                   <Polyline
@@ -495,39 +537,7 @@ export const MapaMetrorec = memo(function MapaMetrorec({
                         : visualLinha.dashArray,
                     }}
                   >
-                    <Tooltip sticky direction="top">
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                        }}
-                      >
-                        <span
-                          style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: '50%',
-                            background: visualLinha.badgeBg,
-                            display: 'inline-block',
-                          }}
-                        />
-                        <strong>{linha.nome}</strong> · {visualLinha.label}
-                        {descricaoTrechoTooltip}
-                      </span>
-                    </Tooltip>
-                  </Polyline>
-
-                  {subtrechoViaSingela && (
-                    <Polyline
-                      positions={subtrechoViaSingela.pontos}
-                      pathOptions={{
-                        color: '#ffffff',
-                        weight: 5,
-                        opacity: 0.95,
-                        dashArray: visualLinha.dashArray,
-                      }}
-                    >
+                    {!isDispositivoTouch && (
                       <Tooltip sticky direction="top">
                         <span
                           style={{
@@ -545,10 +555,46 @@ export const MapaMetrorec = memo(function MapaMetrorec({
                               display: 'inline-block',
                             }}
                           />
-                          <strong>{linha.nome}</strong> · Via singela
+                          <strong>{linha.nome}</strong> · {visualLinha.label}
                           {descricaoTrechoTooltip}
                         </span>
                       </Tooltip>
+                    )}
+                  </Polyline>
+
+                  {subtrechoViaSingela && (
+                    <Polyline
+                      positions={subtrechoViaSingela.pontos}
+                      pathOptions={{
+                        color: '#ffffff',
+                        weight: 5,
+                        opacity: 0.95,
+                        dashArray: visualLinha.dashArray,
+                      }}
+                    >
+                      {!isDispositivoTouch && (
+                        <Tooltip sticky direction="top">
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: '50%',
+                                background: visualLinha.badgeBg,
+                                display: 'inline-block',
+                              }}
+                            />
+                            <strong>{linha.nome}</strong> · Via singela
+                            {descricaoTrechoTooltip}
+                          </span>
+                        </Tooltip>
+                      )}
                     </Polyline>
                   )}
 
@@ -571,17 +617,6 @@ export const MapaMetrorec = memo(function MapaMetrorec({
                 </>
               )}
 
-              {estacoesOrdenadas.map((estacao) => (
-                <MarcadorEstacaoMemo
-                  key={`${linha.id}-${estacao.id}`}
-                  estacao={estacao}
-                  linha={linha}
-                  corTrilho={corTrilho}
-                  selecionada={estacao.id === estacaoSelecionadaId}
-                  onSelectEstacao={onSelectEstacao}
-                />
-              ))}
-
               {trensPreparados.map(({ trem, posicao, estacaoOrigem }) => (
                 <MarcadorTremMemo
                   key={trem.id}
@@ -593,10 +628,52 @@ export const MapaMetrorec = memo(function MapaMetrorec({
                   onSelectTrem={onSelectTrem}
                 />
               ))}
-            </div>
+            </Fragment>
           ),
         )}
+
+        {estacoesRenderizadas.map(({ estacao, linha, corTrilho }) => (
+          <MarcadorEstacaoMemo
+            key={estacao.id}
+            estacao={estacao}
+            linha={linha}
+            corTrilho={corTrilho}
+            selecionada={estacao.id === estacaoSelecionadaId}
+            onSelectEstacao={onSelectEstacao}
+          />
+        ))}
       </MapContainer>
+
+      {linhas.length === 0 && (
+        <Box
+          sx={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 900,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            bgcolor: 'rgba(241, 245, 249, 0.88)',
+            pointerEvents: 'none',
+            px: 3,
+          }}
+        >
+          <Box
+            sx={{
+              px: 2.5,
+              py: 1.5,
+              borderRadius: 2.5,
+              bgcolor: '#ffffff',
+              boxShadow: '0 4px 16px rgba(15, 23, 42, 0.12)',
+              color: '#334155',
+              fontSize: 13,
+              fontWeight: 700,
+            }}
+          >
+            Carregando mapa e estações do Metrorec...
+          </Box>
+        </Box>
+      )}
 
       <LegendaMapaMetrorec />
     </Box>

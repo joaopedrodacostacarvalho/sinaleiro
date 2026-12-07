@@ -38,7 +38,7 @@ const LEGENDA_STATUS: StatusEstacao[] = [
 
 export function LegendaMapaMetrorec() {
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true });
   const [expandidaMobile, setExpandidaMobile] = useState(false);
   const mostrarCompleta = !isMobile || expandidaMobile;
 
