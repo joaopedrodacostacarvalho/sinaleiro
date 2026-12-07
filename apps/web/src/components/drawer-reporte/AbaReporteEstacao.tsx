@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   Alert,
   Box,
@@ -18,6 +19,10 @@ import {
   statusCardOverlineSx,
 } from './drawerReporte.styles';
 
+const STATUS_ESTACAO_LISTA = Object.keys(
+  VISUAL_STATUS_ESTACAO,
+) as StatusEstacao[];
+
 interface AbaReporteEstacaoProps {
   estacaoAtual: EstacaoMapa | null;
   enviandoReporte: boolean;
@@ -29,7 +34,7 @@ interface AbaReporteEstacaoProps {
   onEnviarEstacao: (status: StatusEstacao) => void;
 }
 
-export function AbaReporteEstacao({
+export const AbaReporteEstacao = memo(function AbaReporteEstacao({
   estacaoAtual,
   enviandoReporte,
   onSolicitarConfirmacao,
@@ -76,7 +81,7 @@ export function AbaReporteEstacao({
       </Typography>
 
       <Stack spacing={1}>
-        {(Object.keys(VISUAL_STATUS_ESTACAO) as StatusEstacao[]).map((status) => {
+        {STATUS_ESTACAO_LISTA.map((status) => {
           const cfg = VISUAL_STATUS_ESTACAO[status];
           return (
             <Button
@@ -99,4 +104,4 @@ export function AbaReporteEstacao({
       </Stack>
     </Stack>
   );
-}
+});

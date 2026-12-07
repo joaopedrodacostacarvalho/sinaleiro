@@ -1,8 +1,14 @@
 import type { SxProps, Theme } from '@mui/material';
 import type { StatusVisualConfig } from '../../constants/statusVisual';
 
+const cacheStatusCardSx = new Map<string, SxProps<Theme>>();
+const cacheCondicaoButtonSx = new Map<string, SxProps<Theme>>();
+
 export function getStatusCardSx(borderColor: string): SxProps<Theme> {
-  return {
+  const existente = cacheStatusCardSx.get(borderColor);
+  if (existente) return existente;
+
+  const criado: SxProps<Theme> = {
     px: 1.5,
     py: 1.25,
     borderRadius: 2,
@@ -10,6 +16,8 @@ export function getStatusCardSx(borderColor: string): SxProps<Theme> {
     borderLeft: '4px solid',
     borderColor,
   };
+  cacheStatusCardSx.set(borderColor, criado);
+  return criado;
 }
 
 export const statusCardOverlineSx: SxProps<Theme> = {
@@ -24,7 +32,11 @@ export function getCondicaoButtonSx(
   cfg: StatusVisualConfig,
   selecionado = false,
 ): SxProps<Theme> {
-  return {
+  const chave = `${cfg.color}:${cfg.borderColor}:${cfg.bgColor}:${selecionado ? 1 : 0}`;
+  const existente = cacheCondicaoButtonSx.get(chave);
+  if (existente) return existente;
+
+  const criado: SxProps<Theme> = {
     justifyContent: 'flex-start',
     py: 1.15,
     borderColor: cfg.borderColor,
@@ -36,4 +48,6 @@ export function getCondicaoButtonSx(
       borderColor: cfg.color,
     },
   };
+  cacheCondicaoButtonSx.set(chave, criado);
+  return criado;
 }

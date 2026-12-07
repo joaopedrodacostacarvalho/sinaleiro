@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   Box,
   Button,
@@ -32,6 +32,8 @@ import {
   statusCardOverlineSx,
 } from './drawerReporte.styles';
 
+const STATUS_LINHA_LISTA = Object.keys(VISUAL_STATUS_LINHA) as StatusLinha[];
+
 interface AbaReporteLinhaProps {
   linhas: LinhaMapa[];
   todasEstacoes: Array<{ estacao: EstacaoMapa; linha: LinhaMapa }>;
@@ -53,7 +55,7 @@ interface AbaReporteLinhaProps {
   onEnviarLinha: (status: StatusLinha, trecho?: TrechoViaSingela) => void;
 }
 
-export function AbaReporteLinha({
+export const AbaReporteLinha = memo(function AbaReporteLinha({
   linhas,
   todasEstacoes,
   linhaAtual,
@@ -143,7 +145,7 @@ export function AbaReporteLinha({
       </Typography>
 
       <Stack spacing={1}>
-        {(Object.keys(VISUAL_STATUS_LINHA) as StatusLinha[]).map((status) => {
+        {STATUS_LINHA_LISTA.map((status) => {
           const cfg = VISUAL_STATUS_LINHA[status];
           const nomeLinha = linhaAtual
             ? formatarNomeLinhaCurto(linhaAtual.nome)
@@ -301,4 +303,4 @@ export function AbaReporteLinha({
       </Stack>
     </Stack>
   );
-}
+});

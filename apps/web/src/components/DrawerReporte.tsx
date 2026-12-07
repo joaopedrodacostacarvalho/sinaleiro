@@ -1,4 +1,11 @@
-import { useMemo, useRef, useState, type PointerEvent } from 'react';
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+} from 'react';
 import {
   Alert,
   Box,
@@ -67,7 +74,7 @@ interface DrawerReporteProps {
   onEnviarLinha: (status: StatusLinha, trecho?: TrechoViaSingela) => void;
 }
 
-export function DrawerReporte({
+export const DrawerReporte = memo(function DrawerReporte({
   open,
   isMobile,
   abaAtiva,
@@ -96,21 +103,32 @@ export function DrawerReporte({
   const [confirmacao, setConfirmacao] =
     useState<ConfirmacaoReportePendente | null>(null);
   const [detalhesHorarioAberto, setDetalhesHorarioAberto] = useState(false);
-  const [arrasteFecharY, setArrasteFecharY] = useState(0);
   const [selecionandoViaSingela, setSelecionandoViaSingela] = useState(false);
   const [estacaoDeId, setEstacaoDeId] = useState<number | ''>('');
   const [estacaoParaId, setEstacaoParaId] = useState<number | ''>('');
 
+  const paperRef = useRef<HTMLDivElement | null>(null);
   const inicioArrasteVerticalY = useRef<number | null>(null);
+  const ultimoCliqueEstacaoRef = useRef<{ id: number; ts: number }>({
+    id: -1,
+    ts: 0,
+  });
   const inicioSwipeHorizontal = useRef<{
     x: number;
     y: number;
     ignorar: boolean;
   } | null>(null);
 
-  const horarioLinha = linhaAtual
-    ? verificarHorarioLinha(linhaAtual.nome, new Date(agoraMs))
-    : null;
+  const minutoAtual = Math.floor(agoraMs / 60_000);
+  const nomeLinhaAtual = linhaAtual?.nome ?? null;
+
+  const horarioLinha = useMemo(
+    () =>
+      nomeLinhaAtual
+        ? verificarHorarioLinha(nomeLinhaAtual, new Date(minutoAtual * 60_000))
+        : null,
+    [nomeLinhaAtual, minutoAtual],
+  );
 
   const estiloFaixaHorario = useMemo(() => {
     if (!horarioLinha) return null;
@@ -175,35 +193,70 @@ export function DrawerReporte({
     Boolean(estacaoAtual) &&
     estacoesNaLinhaAtual.length > 1;
 
-  function limparViaSingela() {
+  const aplicarTransformArraste = useCallback((deltaY: number) => {
+    const paper = paperRef.current;
+    if (!paper) return;
+    if (deltaY > 0) {
+      paper.style.transform = `translateY(${deltaY}px)`;
+      paper.style.transition = 'none';
+    } else {
+      paper.style.transform = '';
+      paper.style.transition = '';
+    }
+  }, []);
+
+  const limparViaSingela = useCallback(() => {
     setSelecionandoViaSingela(false);
     setEstacaoDeId('');
     setEstacaoParaId('');
-  }
+  }, []);
 
-  function mudarAba(novaAba: AbaReporte) {
-    limparViaSingela();
-    onChangeAba(novaAba);
-  }
+  const toggleViaSingela = useCallback(() => {
+    setSelecionandoViaSingela((prev) => !prev);
+  }, []);
 
-  function fecharDrawer() {
-    setArrasteFecharY(0);
+  const mudarAba = useCallback(
+    (novaAba: AbaReporte) => {
+      if (novaAba === abaAtiva) return;
+      limparViaSingela();
+      onChangeAba(novaAba);
+    },
+    [abaAtiva, limparViaSingela, onChangeAba],
+  );
+
+  const fecharDrawer = useCallback(() => {
+    aplicarTransformArraste(0);
     setConfirmacao(null);
     limparViaSingela();
     onClose();
-  }
+  }, [aplicarTransformArraste, limparViaSingela, onClose]);
+
+  const navegarParaEstacao = useCallback(
+    (estacao: EstacaoMapa, linha: LinhaMapa) => {
+      const agora = Date.now();
+      if (
+        ultimoCliqueEstacaoRef.current.id === estacao.id &&
+        agora - ultimoCliqueEstacaoRef.current.ts < 250
+      ) {
+        return;
+      }
+      ultimoCliqueEstacaoRef.current = { id: estacao.id, ts: agora };
+      onSelectEstacaoContexto(estacao, linha);
+    },
+    [onSelectEstacaoContexto],
+  );
 
   function handlePointerDownBarra(e: PointerEvent<HTMLDivElement>) {
     if (!isMobile) return;
     inicioArrasteVerticalY.current = e.clientY;
-    setArrasteFecharY(0);
+    aplicarTransformArraste(0);
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }
 
   function handlePointerMoveBarra(e: PointerEvent<HTMLDivElement>) {
     if (!isMobile || inicioArrasteVerticalY.current === null) return;
     const deltaY = Math.max(0, e.clientY - inicioArrasteVerticalY.current);
-    setArrasteFecharY(deltaY);
+    aplicarTransformArraste(deltaY);
   }
 
   function handlePointerUpBarra(e: PointerEvent<HTMLDivElement>) {
@@ -216,7 +269,7 @@ export function DrawerReporte({
       e.clientY - inicioArrasteVerticalY.current >= LIMIAR_FECHAR_VERTICAL_PX;
 
     inicioArrasteVerticalY.current = null;
-    setArrasteFecharY(0);
+    aplicarTransformArraste(0);
     if (deveFechar) {
       fecharDrawer();
     }
@@ -252,8 +305,6 @@ export function DrawerReporte({
     const idxAtual = ORDEM_ABAS.indexOf(abaAtiva);
     if (idxAtual === -1) return;
 
-    // Arrastar para a esquerda (deltaX < 0) puxa a próxima aba (Estação -> Trem -> Linha)
-    // Arrastar para a direita (deltaX > 0) volta para a aba anterior (Linha -> Trem -> Estação)
     if (deltaX < 0 && idxAtual < ORDEM_ABAS.length - 1) {
       mudarAba(ORDEM_ABAS[idxAtual + 1]);
     } else if (deltaX > 0 && idxAtual > 0) {
@@ -261,20 +312,27 @@ export function DrawerReporte({
     }
   }
 
-  function solicitarConfirmacao(
-    tituloAlvo: string,
-    rotuloStatus: string,
-    acaoConfirmada: () => void,
-  ) {
-    setConfirmacao({
-      tituloAlvo,
-      rotuloStatus,
-      onConfirmar: () => {
-        setConfirmacao(null);
-        acaoConfirmada();
-      },
-    });
-  }
+  const solicitarConfirmacao = useCallback(
+    (
+      tituloAlvo: string,
+      rotuloStatus: string,
+      acaoConfirmada: () => void,
+    ) => {
+      setConfirmacao({
+        tituloAlvo,
+        rotuloStatus,
+        onConfirmar: () => {
+          setConfirmacao(null);
+          acaoConfirmada();
+        },
+      });
+    },
+    [],
+  );
+
+  const cancelarConfirmacao = useCallback(() => {
+    setConfirmacao(null);
+  }, []);
 
   return (
     <>
@@ -283,8 +341,14 @@ export function DrawerReporte({
         open={open}
         onClose={fecharDrawer}
         disableScrollLock
+        disableEnforceFocus
+        disableRestoreFocus
         slotProps={{
+          transition: {
+            timeout: { enter: 180, exit: 120 },
+          },
           paper: {
+            ref: paperRef,
             onPointerDown: handlePointerDownSwipe,
             onPointerUp: handlePointerUpSwipe,
             sx: {
@@ -298,12 +362,7 @@ export function DrawerReporte({
               pt: isMobile ? 1 : 9,
               px: 2.5,
               pb: isMobile ? 1.5 : 3,
-              transform:
-                isMobile && arrasteFecharY > 0
-                  ? `translateY(${arrasteFecharY}px) !important`
-                  : undefined,
-              transition:
-                arrasteFecharY > 0 ? 'none !important' : undefined,
+              willChange: isMobile ? 'transform' : undefined,
             },
           },
         }}
@@ -369,7 +428,7 @@ export function DrawerReporte({
                       onClick={(e) => {
                         e.stopPropagation();
                         if (estacaoAnterior) {
-                          onSelectEstacaoContexto(
+                          navegarParaEstacao(
                             estacaoAnterior.estacao,
                             estacaoAnterior.linha,
                           );
@@ -409,7 +468,7 @@ export function DrawerReporte({
                       onClick={(e) => {
                         e.stopPropagation();
                         if (estacaoProxima) {
-                          onSelectEstacaoContexto(
+                          navegarParaEstacao(
                             estacaoProxima.estacao,
                             estacaoProxima.linha,
                           );
@@ -550,9 +609,7 @@ export function DrawerReporte({
               estacaoParaId={estacaoParaId}
               enviandoReporte={enviandoReporte}
               onChangeLinhaId={onChangeLinhaId}
-              onToggleViaSingela={() =>
-                setSelecionandoViaSingela((prev) => !prev)
-              }
+              onToggleViaSingela={toggleViaSingela}
               onLimparViaSingela={limparViaSingela}
               onChangeEstacaoDeId={setEstacaoDeId}
               onChangeEstacaoParaId={setEstacaoParaId}
@@ -566,8 +623,8 @@ export function DrawerReporte({
       <DialogoConfirmacaoReporte
         pendente={confirmacao}
         enviando={enviandoReporte}
-        onCancelar={() => setConfirmacao(null)}
+        onCancelar={cancelarConfirmacao}
       />
     </>
   );
-}
+});
