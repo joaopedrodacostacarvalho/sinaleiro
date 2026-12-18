@@ -1,10 +1,12 @@
-import { Box, CircularProgress } from '@mui/material';
-import { Login } from './pages/Login';
-import { Home } from './pages/Home';
-import { useAuth } from './auth/useAuth';
+// import { Box, CircularProgress } from '@mui/material';
+// import { Login } from './pages/Login';
+// import { Home } from './pages/Home';
+// import { useAuth } from './auth/useAuth';
+import { MvpEncerrado } from './pages/MvpEncerrado';
 
 function App() {
 
+  /*
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -22,7 +24,8 @@ function App() {
     )
   }
 
-  return user ? <Home /> : <Login />
+  return user ? <Home /> : <Login />*/
+  return <MvpEncerrado />
 }
 
 export default App
